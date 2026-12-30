@@ -1,421 +1,196 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useState, type ReactNode } from "react";
+import { CookMode } from "@/components/CookMode";
+import { Button } from "@/components/ui/Button";
 import { Card, CardBody } from "@/components/ui/Card";
-import { Badge } from "@/components/ui/Badge";
 import type { Ingredient, IngredientUnitOption, RecipeDetail } from "@/lib/types";
-import { estimatedRecipeYieldGrams, ingredientGrams } from "@/lib/recipeNutrition";
+import { ingredientGrams } from "@/lib/recipeNutrition";
 import { smartUnitChoices } from "@/lib/ingredientUnits";
 
-type WakeLockSentinelLike = {
-  released: boolean;
-  release: () => Promise<void>;
-  addEventListener: (type: "release", listener: () => void) => void;
-  removeEventListener: (type: "release", listener: () => void) => void;
-};
-
-type WakeLockNavigator = Navigator & {
-  wakeLock?: {
-    request: (type: "screen") => Promise<WakeLockSentinelLike>;
-  };
-};
+interface RecipeContentProps {
+  recipe: RecipeDetail;
+  /** Lets the page open cook mode from its own button. */
+  cooking?: boolean;
+  onCookingChange?: (cooking: boolean) => void;
+  onAsk?: (prompt?: string) => void;
+  /** Shown under the ingredients. */
+  aside?: ReactNode;
+  /** Shown after the method. */
+  children?: ReactNode;
+}
 
 /**
- * The recipe body - everything between the page header and the sidebar.
- * Shared between the real public recipe page and the research workspace's
- * "Preview" mode, so what an admin sees while researching is exactly what
- * guests will see once published (same component, not just similar markup).
- * Every new-schema field is rendered conditionally so recipes without it
- * (anything created before this feature) still render unchanged.
+ * The recipe body. Shared by the public recipe page and the editor's preview,
+ * so what an admin reviews is what visitors see.
  */
-export function RecipeContent({ recipe }: { recipe: RecipeDetail }) {
+export function RecipeContent({ recipe, cooking, onCookingChange, onAsk, aside, children }: RecipeContentProps) {
+  const [ownCooking, setOwnCooking] = useState(false);
+  const isCooking = cooking ?? ownCooking;
+  const setCooking = onCookingChange ?? setOwnCooking;
   const [multiplier, setMultiplier] = useState(1);
-  const [selectedUnits, setSelectedUnits] = useState<Record<string, number>>({});
-  const [cookModeActive, setCookModeActive] = useState(false);
-  const [cookModeError, setCookModeError] = useState<string | null>(null);
-  const wakeLockRef = useRef<WakeLockSentinelLike | null>(null);
-  const wantsCookModeRef = useRef(false);
-  const suggestedUtensils = recipe.suggested_utensils || [];
+  const [units, setUnits] = useState<UnitMode>("recipe");
   const panConversions = recipe.pan_conversions || [];
-  const [selectedPanIndex, setSelectedPanIndex] = useState(0);
-  const selectedPan = panConversions[selectedPanIndex];
-  const estimatedYieldGrams = estimatedRecipeYieldGrams(recipe);
-  const singleDefaultIngredientSection =
+  const utensils = recipe.suggested_utensils || [];
+  const singleSection =
     recipe.components.length === 1 && recipe.components[0]?.component_name?.trim().toLowerCase() === "main";
-  const multiplierLabel = useMemo(() => {
-    if (!estimatedYieldGrams || multiplier === 1) return null;
-    const scaled = roundAmount(estimatedYieldGrams * multiplier);
-    return `${scaled} g`;
-  }, [estimatedYieldGrams, multiplier]);
-
-  const handleWakeLockRelease = useCallback(() => {
-    wakeLockRef.current = null;
-    setCookModeActive(false);
-  }, []);
-
-  const requestWakeLock = useCallback(async () => {
-    setCookModeError(null);
-
-    if (typeof navigator === "undefined" || !("wakeLock" in navigator)) {
-      wantsCookModeRef.current = false;
-      setCookModeActive(false);
-      setCookModeError("Cook mode needs a browser that supports screen wake lock.");
-      return;
-    }
-
-    try {
-      const sentinel = await (navigator as WakeLockNavigator).wakeLock?.request("screen");
-      if (!sentinel) throw new Error("Screen wake lock is unavailable.");
-
-      wakeLockRef.current?.removeEventListener("release", handleWakeLockRelease);
-      wakeLockRef.current = sentinel;
-      sentinel.addEventListener("release", handleWakeLockRelease);
-      setCookModeActive(true);
-    } catch (error) {
-      wantsCookModeRef.current = false;
-      wakeLockRef.current = null;
-      setCookModeActive(false);
-      setCookModeError(
-        error instanceof Error
-          ? error.message
-          : "Cook mode could not keep this screen awake.",
-      );
-    }
-  }, [handleWakeLockRelease]);
-
-  const releaseWakeLock = useCallback(async () => {
-    wantsCookModeRef.current = false;
-    setCookModeError(null);
-
-    const sentinel = wakeLockRef.current;
-    wakeLockRef.current = null;
-    setCookModeActive(false);
-
-    if (!sentinel) return;
-    sentinel.removeEventListener("release", handleWakeLockRelease);
-    if (!sentinel.released) {
-      await sentinel.release().catch(() => undefined);
-    }
-  }, [handleWakeLockRelease]);
-
-  const toggleCookMode = useCallback(async () => {
-    if (cookModeActive) {
-      await releaseWakeLock();
-      return;
-    }
-
-    wantsCookModeRef.current = true;
-    await requestWakeLock();
-  }, [cookModeActive, releaseWakeLock, requestWakeLock]);
-
-  useEffect(() => {
-    const handleVisibilityChange = () => {
-      if (
-        document.visibilityState === "visible" &&
-        wantsCookModeRef.current &&
-        !wakeLockRef.current
-      ) {
-        void requestWakeLock();
-      }
-    };
-
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-    return () => document.removeEventListener("visibilitychange", handleVisibilityChange);
-  }, [requestWakeLock]);
-
-  useEffect(() => {
-    return () => {
-      wantsCookModeRef.current = false;
-      const sentinel = wakeLockRef.current;
-      wakeLockRef.current = null;
-      if (sentinel && !sentinel.released) {
-        void sentinel.release();
-      }
-    };
-  }, []);
+  const amountFor = (ingredient: Ingredient) => amountText(ingredient, units, multiplier);
 
   return (
-    <div className="space-y-6">
-      {(recipe.prep_time_minutes ||
-        recipe.cook_time_minutes ||
-        recipe.serving_size.amount) && (
-        <div className="flex flex-wrap gap-2">
-          {recipe.prep_time_minutes != null && (
-            <Badge tone="neutral">Prep: {formatDuration(recipe.prep_time_minutes)}</Badge>
-          )}
-          {recipe.cook_time_minutes != null && (
-            <Badge tone="neutral">Cook: {formatDuration(recipe.cook_time_minutes)}</Badge>
-          )}
-          {recipe.serving_size.amount && (
-            <Badge tone="neutral">
-              Serving size: {recipe.serving_size.amount} g
-            </Badge>
-          )}
-        </div>
-      )}
-
-      {recipe.history && (
-        <Card className="border-[#FFD2AE] bg-white">
-          <CardBody>
-            <div className="mb-2 font-semibold text-[#2E1B14]">Overview</div>
-            <p className="whitespace-pre-wrap text-sm leading-6 text-[#5A4038]">{recipe.history}</p>
-          </CardBody>
-        </Card>
-      )}
-
-      <section className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-2xl font-bold text-[#2E1B14]">Ingredients</h2>
-          <div className="flex flex-wrap items-center gap-2 rounded-md border border-[#FFD2AE] bg-[#FFF8F1] px-3 py-2">
-            <div className="text-xs text-[#5A4038]">
-              <span className="font-semibold text-[#2E1B14]">Scale</span>
-              {estimatedYieldGrams ? ` · ${estimatedYieldGrams} g yield` : " · yield unknown"}
-              {multiplierLabel ? ` · ${multiplierLabel}` : ""}
-            </div>
-            <label htmlFor="recipe-multiplier" className="sr-only">
-              Multiplier
-            </label>
-            <input
-              id="recipe-multiplier"
-              type="number"
-              min="0.25"
-              max="8"
-              step="0.25"
-              value={multiplier}
-              onChange={(e) => setMultiplier(Number(e.target.value) || 1)}
-              className="h-8 w-20 rounded-md border border-[#FFD2AE] bg-white px-2 text-sm focus:border-[#FF6B00] focus:outline-none focus:ring-2 focus:ring-[#FF6B00]/30"
-              aria-label="Recipe multiplier"
-            />
-          </div>
-        </div>
-        <div className="grid gap-4 sm:grid-cols-2">
-          {recipe.components.map((c, componentIdx) => (
-            <Card key={`${c.component_name || "ingredients"}-${componentIdx}`} className="border-[#BDE8CB] bg-white">
-              <CardBody>
-                {!singleDefaultIngredientSection && (
-                  <div className="mb-3 flex items-center gap-1.5 font-semibold text-[#145C32]">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src="/brand/icon-ingredients-leaf.svg" alt="" aria-hidden className="h-4 w-4" />
-                    {c.component_name}
-                  </div>
-                )}
-                <ul className="space-y-1 text-sm">
-                  {c.ingredients.map((ing, idx) => (
-                    <li
-                      key={ing.ingredient_id ?? idx}
-                      className="grid grid-cols-[minmax(0,1fr)_7rem] items-center gap-3 rounded-md px-1 py-1 hover:bg-[#DFF3E6]/45"
+    <div className="@container">
+      <div className="grid gap-8 @4xl:grid-cols-[minmax(0,400px)_minmax(0,1fr)] @4xl:items-start">
+        <div className="space-y-5">
+          <Card>
+            <CardBody className="space-y-3">
+              <h2 className="text-2xl">Ingredients</h2>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div role="group" aria-label="Units" className="flex rounded-xl border border-border p-1">
+                  {(["recipe", "grams", "cups"] as const).map((mode) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      aria-pressed={units === mode}
+                      onClick={() => setUnits(mode)}
+                      className={`min-h-9 rounded-lg px-3 text-sm font-semibold capitalize ${units === mode ? "bg-brand-soft text-brand" : "text-muted"}`}
                     >
-                      <label className="flex min-w-0 items-center gap-2">
-                        <input type="checkbox" className="h-4 w-4 rounded border-[#BDE8CB] accent-[#2E9B57]" />
-                        <span className="min-w-0">
-                          <IngredientAmount
-                            ingredient={ing}
-                            selectedIndex={selectedUnits[`${componentIdx}-${idx}`] ?? defaultUnitIndex(ing)}
-                            multiplier={multiplier}
-                          />{" "}
-                          <span className="text-[#5A4038]">{ing.name}</span>
-                        </span>
-                      </label>
-                      <div className="flex justify-end">
-                        {unitChoices(ing).length > 1 && (
-                          <select
-                            aria-label={`Unit for ${ing.name}`}
-                            value={selectedUnits[`${componentIdx}-${idx}`] ?? defaultUnitIndex(ing)}
-                            onChange={(e) =>
-                              setSelectedUnits((prev) => ({
-                                ...prev,
-                                [`${componentIdx}-${idx}`]: Number(e.target.value),
-                              }))
-                            }
-                            className="h-8 w-24 rounded-md border border-[#BDE8CB] bg-white px-2 text-xs"
-                          >
-                            {unitChoices(ing).map((option, optionIdx) => (
-                              <option key={`${option.unit}-${optionIdx}`} value={optionIdx}>
-                                {option.label || option.unit || "base"}
-                              </option>
-                            ))}
-                          </select>
-                        )}
-                      </div>
-                    </li>
+                      {mode === "recipe" ? "As written" : mode}
+                    </button>
                   ))}
-                </ul>
+                </div>
+                <label className="flex items-center gap-2 text-sm font-semibold">
+                  Scale
+                  <select
+                    value={multiplier}
+                    onChange={(event) => setMultiplier(Number(event.target.value))}
+                    className="min-h-11 rounded-xl border border-border bg-surface px-2"
+                  >
+                    {[0.5, 1, 1.5, 2, 3, 4].map((value) => (
+                      <option key={value} value={value}>
+                        {value}×
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              {recipe.components.map((component, ci) => (
+                <div key={`${component.component_name}-${ci}`}>
+                  {!singleSection && <h3 className="mt-3 text-base text-brand">{component.component_name}</h3>}
+                  <ul>
+                    {component.ingredients.map((ingredient, i) => (
+                      <li key={ingredient.ingredient_id ?? i} className="border-b border-border last:border-0">
+                        <label className="flex min-h-11 cursor-pointer items-center gap-3 py-2 has-[:checked]:text-muted has-[:checked]:line-through">
+                          <input type="checkbox" className="h-5 w-5 shrink-0 accent-brand" />
+                          <span>
+                            <strong>{amountFor(ingredient)}</strong> {ingredient.name}
+                          </span>
+                        </label>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+              {panConversions.length > 0 && (
+                <div className="rounded-xl bg-surface-muted p-3 text-sm">
+                  <div className="font-semibold">Other pan sizes</div>
+                  {panConversions.map((pan, i) => (
+                    <div key={i}>
+                      {formatPanSide(pan.from_count, pan.from_size)} → {formatPanSide(pan.to_count, pan.to_size)}
+                      {pan.note ? ` (${pan.note})` : ""}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardBody>
+          </Card>
+          {aside}
+        </div>
+
+        <div className="space-y-6">
+          <section className="space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-2xl">Method</h2>
+              {recipe.steps.length > 0 && (
+                <Button variant="secondary" onClick={() => setCooking(true)}>Cook step by step</Button>
+              )}
+            </div>
+            <ol className="space-y-5">
+              {recipe.steps.map((step, i) => (
+                <li key={i} className="flex gap-4">
+                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-lg font-bold text-brand">
+                    {i + 1}
+                  </span>
+                  <div className="min-w-0">
+                    {step.component_ref && !singleSection && (
+                      <div className="text-sm font-semibold text-muted">{step.component_ref}</div>
+                    )}
+                    <p className="text-[17px] leading-7">{step.instruction}</p>
+                    {step.image_url && (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={step.image_url} alt="" className="mt-3 max-h-64 rounded-xl object-cover" />
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </section>
+
+          <Guidance title="Tips" items={recipe.tips} />
+          <Guidance title="Watch out for" items={recipe.watch_outs} />
+          <Guidance title="Useful equipment" items={utensils} />
+
+          {recipe.history && (
+            <Card>
+              <CardBody className="space-y-2">
+                <h2 className="text-xl">The story</h2>
+                <details>
+                  <summary className="min-h-11 cursor-pointer py-2 text-sm font-semibold text-brand">Read the story</summary>
+                  {recipe.intro && <p className="mb-3 leading-7">{recipe.intro}</p>}
+                  <p className="whitespace-pre-wrap leading-7 text-muted">{recipe.history}</p>
+                </details>
               </CardBody>
             </Card>
-          ))}
+          )}
+          {children}
         </div>
-      </section>
+      </div>
 
-      <section className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-2xl font-bold text-[#2E1B14]">Instructions</h2>
-          <div className="flex flex-col items-end gap-1">
-            <button
-              type="button"
-              aria-pressed={cookModeActive}
-              onClick={() => void toggleCookMode()}
-              className={`rounded-md px-3 py-2 text-sm font-semibold text-white transition ${
-                cookModeActive ? "bg-[#2E9B57] hover:bg-[#257C47]" : "bg-[#FF6B00] hover:bg-[#E6462D]"
-              }`}
-            >
-              {cookModeActive ? "End cook mode" : "Start cook mode"}
-            </button>
-            {cookModeActive && (
-              <span className="text-right text-xs font-medium text-[#2E9B57]">
-                Screen stays awake while this tab is open.
-              </span>
-            )}
-            {cookModeError && (
-              <span className="max-w-xs text-right text-xs font-medium text-[#A6321B]">
-                {cookModeError}
-              </span>
-            )}
-          </div>
-        </div>
-        <ol className="space-y-3 text-sm">
-          {recipe.steps.map((s, idx) => (
-            <li key={idx} className="rounded-md border border-[#FFD2AE] bg-white p-4">
-              <div className="flex gap-3">
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#FF6B00] text-sm font-bold text-white">
-                  {idx + 1}
-                </div>
-                <div className="min-w-0">
-                  <div className="font-semibold text-[#2E1B14]">Step {idx + 1}</div>
-                  <p className="mt-1 leading-6 text-[#5A4038]">{s.instruction}</p>
-                  {s.component_ref && (
-                    <span className="mt-2 inline-flex rounded-full bg-[#FFF0C1] px-2 py-0.5 text-xs font-semibold text-[#7A5200]">
-                      {s.component_ref}
-                    </span>
-                  )}
-                </div>
-              </div>
-              {s.image_url && (
-                // Static-export app, no next/image optimization pipeline available.
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={s.image_url}
-                  alt=""
-                  className="mt-3 max-h-64 rounded-lg border border-[#FFD2AE] object-cover"
-                />
-              )}
-            </li>
-          ))}
-        </ol>
-      </section>
-
-      {suggestedUtensils.length > 0 && (
-        <Card className="border-[#FFD2AE] bg-white">
-          <CardBody>
-            <div className="mb-2 font-semibold text-[#2E1B14]">Suggested utensils</div>
-            <ul className="list-inside list-disc space-y-1 text-sm">
-              {suggestedUtensils.map((item, idx) => (
-                <li key={idx}>{item}</li>
-              ))}
-            </ul>
-          </CardBody>
-        </Card>
-      )}
-
-      {panConversions.length > 0 && (
-        <Card className="border-[#FFD2AE] bg-white">
-          <CardBody>
-            <div className="mb-2 font-semibold text-[#2E1B14]">Baking pan conversion</div>
-            <div className="flex flex-wrap items-center gap-2 text-sm">
-              <select
-                value={selectedPanIndex}
-                onChange={(e) => setSelectedPanIndex(Number(e.target.value))}
-                className="h-9 rounded-md border border-[#FFD2AE] bg-white px-2 text-sm"
-              >
-                {panConversions.map((conversion, idx) => (
-                  <option key={idx} value={idx}>
-                    {formatPanSide(conversion.from_count, conversion.from_size)} to{" "}
-                    {formatPanSide(conversion.to_count, conversion.to_size)}
-                  </option>
-                ))}
-              </select>
-              {selectedPan && (
-                <span className="text-[#2E1B14]">
-                  Use {formatPanSide(selectedPan.to_count, selectedPan.to_size)}
-                  {selectedPan.note ? ` - ${selectedPan.note}` : ""}
-                </span>
-              )}
-            </div>
-          </CardBody>
-        </Card>
-      )}
-
-      {recipe.tips.length > 0 && (
-        <Card className="recipe-guidance recipe-guidance--tips border-accent/40 bg-accent-soft">
-          <CardBody className="space-y-5">
-            <div>
-              <h2 className="text-xl font-semibold text-foreground">Tips &amp; tricks</h2>
-              <p className="mt-1 text-sm text-muted">Small details that make this recipe easier and more reliable.</p>
-            </div>
-            <ul className="grid gap-3 md:grid-cols-2" role="list">
-              {recipe.tips.map((tip, idx) => (
-                <li key={idx} className="recipe-guidance-item">
-                  <span className="recipe-guidance-marker recipe-guidance-marker--tip" aria-hidden>
-                    {idx + 1}
-                  </span>
-                  <span>{tip}</span>
-                </li>
-              ))}
-            </ul>
-          </CardBody>
-        </Card>
-      )}
-
-      {recipe.watch_outs.length > 0 && (
-        <Card className="recipe-guidance recipe-guidance--watch border-brand/40 bg-brand-soft">
-          <CardBody className="space-y-5">
-            <div>
-              <h2 className="text-xl font-semibold text-foreground">Things to watch out for</h2>
-              <p className="mt-1 text-sm text-muted">Common trouble spots to check before and while you cook.</p>
-            </div>
-            <ul className="grid gap-3 md:grid-cols-2" role="list">
-              {recipe.watch_outs.map((item, idx) => (
-                <li key={idx} className="recipe-guidance-item">
-                  <span className="recipe-guidance-marker recipe-guidance-marker--watch" aria-hidden>
-                    !
-                  </span>
-                  <span>{item}</span>
-                </li>
-              ))}
-            </ul>
-          </CardBody>
-        </Card>
-      )}
+      {isCooking && <CookMode recipe={recipe} amountFor={amountFor} onClose={() => setCooking(false)} onAsk={onAsk} />}
     </div>
   );
 }
 
-function IngredientAmount({
-  ingredient,
-  selectedIndex,
-  multiplier,
-}: {
-  ingredient: Ingredient;
-  selectedIndex: number;
-  multiplier: number;
-}) {
-  const grams = gramAmount(ingredient);
-  if (grams == null) {
-    return <span className="text-sm font-medium text-[#A36A00]">Add grams</span>;
-  }
-
-  const option = unitChoices(ingredient)[selectedIndex] || unitChoices(ingredient)[0];
-  const amount = roundAmount((option.amount ?? grams) * multiplier);
-  const primary = `${amount} ${option.unit || "g"}`.trim();
-  const gramText = `${roundAmount(grams * multiplier)} g`;
-
+function Guidance({ title, items }: { title: string; items: string[] }) {
+  if (items.length === 0) return null;
   return (
-    <>
-      <span className="font-semibold text-[#2E1B14]">{primary}</span>
-      {option.unit !== "g" && gramText && (
-        <span className="ml-1 text-xs text-[#8A766C]">({gramText})</span>
-      )}
-    </>
+    <Card>
+      <CardBody className="space-y-2">
+        <h2 className="text-xl">{title}</h2>
+        <ul className="list-disc space-y-2 pl-5 leading-7">
+          {items.map((item, i) => (
+            <li key={i}>{item}</li>
+          ))}
+        </ul>
+      </CardBody>
+    </Card>
   );
+}
+
+type UnitMode = "recipe" | "grams" | "cups";
+
+function amountText(ingredient: Ingredient, mode: UnitMode, multiplier: number): string {
+  const grams = ingredientGrams(ingredient);
+  const written = (ingredient.unit_options || []).find((option) => option.amount != null);
+  // Whole spices and the like have no weight, only "4 pods".
+  if (grams == null) return written ? `${roundAmount((written.amount ?? 0) * multiplier)} ${written.unit}` : "";
+
+  let option: IngredientUnitOption | undefined;
+  if (mode === "recipe") option = unitChoices(ingredient)[defaultUnitIndex(ingredient)];
+  if (mode === "cups") {
+    const smallest: Record<string, number> = { cup: 0.25, tbsp: 1, tsp: 0.125 };
+    option = unitChoices(ingredient).find((o) => o.unit in smallest && (o.amount ?? 0) * multiplier >= smallest[o.unit]);
+  }
+  const amount = option?.amount ?? grams;
+  return `${roundAmount(amount * multiplier)} ${option?.unit || "g"}`;
 }
 
 function unitChoices(ingredient: Ingredient): IngredientUnitOption[] {
@@ -429,20 +204,8 @@ function defaultUnitIndex(ingredient: Ingredient): number {
   return index >= 0 ? index : 0;
 }
 
-function gramAmount(ingredient: Ingredient): number | null {
-  return ingredientGrams(ingredient);
-}
-
 function roundAmount(value: number): number {
   return Math.round(value * 100) / 100;
-}
-
-function formatDuration(minutes: number) {
-  const hours = Math.floor(minutes / 60);
-  const mins = minutes % 60;
-  if (!hours) return `${mins} min`;
-  if (!mins) return `${hours} hr`;
-  return `${hours} hr ${mins} min`;
 }
 
 function formatPanSide(count: number | null, size: string): string {

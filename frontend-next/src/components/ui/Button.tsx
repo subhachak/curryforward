@@ -4,11 +4,11 @@ type Variant = "primary" | "accent" | "secondary" | "ghost" | "danger";
 type Size = "sm" | "md";
 
 const variantClasses: Record<Variant, string> = {
-  primary: "bg-brand text-white dark:text-[#211411] hover:bg-brand-hover disabled:bg-brand/50",
-  accent: "bg-accent text-[#3A2A23] hover:bg-accent-hover disabled:bg-accent/50",
+  primary: "bg-brand text-white dark:text-brand-contrast hover:bg-brand-hover disabled:bg-brand/50",
+  accent: "bg-accent text-[#17231d] hover:bg-accent-hover disabled:bg-accent/50",
   secondary: "bg-surface text-foreground border border-border hover:bg-surface-muted disabled:opacity-50",
   ghost: "bg-transparent text-foreground hover:bg-surface-muted disabled:opacity-50",
-  danger: "bg-danger text-white dark:text-[#211411] hover:bg-danger/90 disabled:bg-danger/50",
+  danger: "bg-danger text-white dark:text-brand-contrast hover:bg-danger/90 disabled:bg-danger/50",
 };
 
 const sizeClasses: Record<Size, string> = {
@@ -28,7 +28,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
       <button
         ref={ref}
         disabled={disabled || loading}
-        className={`inline-flex items-center justify-center gap-2 rounded-full font-medium transition-colors cursor-pointer disabled:cursor-not-allowed ${variantClasses[variant]} ${sizeClasses[size]} ${className}`}
+        className={`inline-flex items-center justify-center gap-2 rounded-xl font-semibold transition-colors cursor-pointer disabled:cursor-not-allowed ${variantClasses[variant]} ${sizeClasses[size]} ${className}`}
         {...rest}
       >
         {loading && (

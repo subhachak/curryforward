@@ -13,7 +13,6 @@ import { Card, CardBody } from "@/components/ui/Card";
 import { IconButton } from "@/components/ui/IconButton";
 import {
   CheckIcon,
-  EyeIcon,
   LogOutIcon,
   PlusIcon,
   SearchIcon,
@@ -40,55 +39,35 @@ import type {
   TrashedRecipeSummary,
 } from "@/lib/types";
 
-type WorkspaceTab = "dashboard" | "recipes" | "research" | "feedback" | "trash" | "analytics" | "models";
-type RecipeStatusFilter = "all" | "published" | "draft";
+type WorkspaceTab = "recipes" | "research" | "analytics" | "models";
+type RecipeView = "needs" | "drafts" | "live" | "all" | "flagged" | "deleted";
 type ImportStatus = { tone: "info" | "success" | "warning" | "error"; text: string } | null;
 
-const tabs: { id: WorkspaceTab; label: string }[] = [
-  { id: "dashboard", label: "Overview" },
-  { id: "recipes", label: "Recipes" },
-  { id: "research", label: "Create recipe" },
-  { id: "feedback", label: "Feedback" },
-  { id: "trash", label: "Trash" },
-  { id: "analytics", label: "Analytics" },
-  { id: "models", label: "Models" },
-];
-
-const navGroups: { label: string; tabs: WorkspaceTab[] }[] = [
-  { label: "Content", tabs: ["dashboard", "recipes", "research", "feedback"] },
-  { label: "Operations", tabs: ["analytics", "models", "trash"] },
-];
-
-const tabCopy: Record<WorkspaceTab, { title: string; description: string }> = {
-  dashboard: {
-    title: "Workspace overview",
-    description: "Here’s what needs attention across CurryForward.",
-  },
-  recipes: {
-    title: "All recipes",
-    description: "Manage published recipes, drafts, edit copies, and operational cleanup.",
-  },
+const tabCopy: Record<WorkspaceTab, { nav: string; title: string; description: string }> = {
+  recipes: { nav: "Recipes", title: "Recipes", description: "Start with what needs you." },
   research: {
+    nav: "New recipe",
     title: "New recipe",
-    description: "Create a recipe draft from a prompt, pasted recipe, web research, or spreadsheet.",
+    description: "Start from a dish name, pasted text or a spreadsheet.",
   },
-  feedback: {
-    title: "Feedback",
-    description: "Approve, reject, and monitor AI-flagged ratings, reviews, and comments.",
-  },
-  trash: {
-    title: "Trash",
-    description: "Restore deleted drafts or permanently remove recipe records.",
-  },
-  analytics: {
-    title: "Analytics",
-    description: "Track recipe engagement, model usage, content operations, and admin activity.",
-  },
-  models: {
-    title: "Models",
-    description: "Set default models for public, admin, import, and research workflows.",
-  },
+  analytics: { nav: "Insights", title: "Insights", description: "What people cook, and what has happened lately." },
+  models: { nav: "Settings", title: "Settings", description: "Which AI model does each job." },
 };
+
+/** Also understands the addresses of the screens that were merged into the recipe list. */
+function startingPlace(): { tab: WorkspaceTab; view: RecipeView } {
+  const requested = typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("tab");
+  if (requested === "research" || requested === "analytics" || requested === "models") {
+    return { tab: requested, view: "needs" };
+  }
+  const view = requested === "feedback" ? "flagged" : requested === "trash" ? "deleted" : "needs";
+  return { tab: "recipes", view };
+}
+
+/** A draft, or a live recipe with a gap visitors can see. */
+function needsYou(recipe: AdminRecipeSummary) {
+  return recipe.status === "draft" || Object.values(recipe.completeness).some((done) => !done);
+}
 
 const promptExamples = [
   "Create a Bengali mutton kosha recipe",
@@ -144,13 +123,9 @@ export default function AdminPage() {
   const [importStatus, setImportStatus] = useState<ImportStatus>(null);
   const [importing, setImporting] = useState(false);
   const [previewingImport, setPreviewingImport] = useState(false);
-  const [activeTab, setActiveTab] = useState<WorkspaceTab>(() => {
-    if (typeof window === "undefined") return "dashboard";
-    const requested = new URLSearchParams(window.location.search).get("tab");
-    return tabs.some((t) => t.id === requested) ? (requested as WorkspaceTab) : "dashboard";
-  });
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>(() => startingPlace().tab);
+  const [recipeView, setRecipeView] = useState<RecipeView>(() => startingPlace().view);
   const [workspaceSearch, setWorkspaceSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<RecipeStatusFilter>("all");
   const [categoryFilter, setCategoryFilter] = useState("all");
 
   const loadFeedbackQueue = useCallback(async () => {
@@ -278,6 +253,7 @@ export default function AdminPage() {
       });
       await handleRecipesChanged();
       setActiveTab("recipes");
+      setRecipeView("drafts");
     } catch (e) {
       const message = e instanceof ApiError ? e.message : "Import failed";
       setImportStatus({ tone: "error", text: message });
@@ -301,8 +277,6 @@ export default function AdminPage() {
   }
 
   const pendingFeedbackCount = pendingFeedback.length;
-  const draftCount = adminRecipes.filter((r) => r.status === "draft").length;
-  const publishedCount = adminRecipes.filter((r) => r.status === "published").length;
   const totalViews = adminRecipes.reduce((sum, r) => sum + r.view_count, 0);
   const totalDownloads = adminRecipes.reduce((sum, r) => sum + r.download_count, 0);
   const categories = useMemo(
@@ -312,13 +286,20 @@ export default function AdminPage() {
   const filteredRecipes = useMemo(() => {
     const q = workspaceSearch.trim().toLowerCase();
     return adminRecipes.filter((recipe) => {
-      const matchesStatus = statusFilter === "all" || recipe.status === statusFilter;
+      const matchesView =
+        recipeView === "drafts"
+          ? recipe.status === "draft"
+          : recipeView === "live"
+            ? recipe.status === "published"
+            : recipeView === "needs"
+              ? needsYou(recipe)
+              : true;
       const matchesCategory = categoryFilter === "all" || recipe.category === categoryFilter;
       const haystack = [recipe.name, recipe.category, recipe.status, recipe.lineage, recipe.intro].filter(Boolean).join(" ").toLowerCase();
       const matchesSearch = !q || haystack.includes(q);
-      return matchesStatus && matchesCategory && matchesSearch;
+      return (q ? true : matchesView) && matchesCategory && matchesSearch;
     });
-  }, [adminRecipes, categoryFilter, statusFilter, workspaceSearch]);
+  }, [adminRecipes, categoryFilter, recipeView, workspaceSearch]);
   const filteredFeedback = useMemo(() => {
     const q = workspaceSearch.trim().toLowerCase();
     if (!q) return pendingFeedback;
@@ -356,128 +337,114 @@ export default function AdminPage() {
   }
 
   const activeCopy = tabCopy[activeTab];
-  const searchPlaceholder = getSearchPlaceholder(activeTab);
-  const showSearch = ["recipes", "feedback", "trash", "models"].includes(activeTab);
-  const navCounts: Partial<Record<WorkspaceTab, number>> = {
-    recipes: adminRecipes.length,
-    feedback: pendingFeedbackCount,
-    trash: trash.length,
-  };
+  const searchPlaceholder =
+    activeTab !== "recipes"
+      ? getSearchPlaceholder(activeTab)
+      : recipeView === "flagged"
+        ? "Search flagged feedback"
+        : recipeView === "deleted"
+          ? "Search deleted recipes"
+          : getSearchPlaceholder(activeTab);
+  const showSearch = activeTab === "recipes" || activeTab === "models";
+  const views: { id: RecipeView; label: string; count: number }[] = [
+    { id: "needs", label: "Needs you", count: adminRecipes.filter(needsYou).length },
+    { id: "drafts", label: "Drafts", count: adminRecipes.filter((r) => r.status === "draft").length },
+    { id: "live", label: "Live", count: adminRecipes.filter((r) => r.status === "published").length },
+    { id: "all", label: "All", count: adminRecipes.length },
+    { id: "flagged", label: "Flagged comments", count: pendingFeedbackCount },
+    { id: "deleted", label: "Deleted", count: trash.length },
+  ];
+  const showList = recipeView !== "flagged" && recipeView !== "deleted";
 
   return (
-    <div className="mx-auto max-w-[1440px]">
-      <div className="grid gap-6 lg:grid-cols-[208px_minmax(0,1fr)]">
-        <aside className="rounded-xl border border-border bg-white p-3 shadow-sm lg:sticky lg:top-5 lg:flex lg:h-[calc(100vh-2.5rem)] lg:flex-col lg:self-start">
-          <div className="flex items-center justify-between px-2 py-2">
-            <div>
-              <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-accent">CurryForward</div>
-              <div className="mt-0.5 font-semibold text-ink">Workspace</div>
-            </div>
-            <Link href="/" aria-label="View live site" className="rounded-md p-2 text-muted transition hover:bg-surface-muted hover:text-ink">
-              <EyeIcon className="h-4 w-4" />
-            </Link>
-          </div>
+    <div className="mx-auto max-w-5xl space-y-5">
+      <nav className="flex flex-wrap items-center gap-2 border-b border-border pb-4" aria-label="Admin">
+        {(["recipes", "analytics", "models"] as const).map((id) => (
+          <button
+            key={id}
+            type="button"
+            aria-current={activeTab === id ? "page" : undefined}
+            onClick={() => {
+              setActiveTab(id);
+              setWorkspaceSearch("");
+            }}
+            className={`min-h-11 rounded-xl px-4 text-sm font-semibold ${
+              activeTab === id ? "bg-brand-soft text-brand" : "text-muted hover:text-foreground"
+            }`}
+          >
+            {tabCopy[id].nav}
+          </button>
+        ))}
+        <span className="flex-1" />
+        <button type="button" onClick={handleLogout} className="inline-flex min-h-11 items-center gap-2 px-2 text-sm text-muted hover:text-foreground">
+          <LogOutIcon className="h-4 w-4" />
+          Sign out
+        </button>
+        <Button onClick={() => setActiveTab("research")}>
+          <PlusIcon className="h-4 w-4" />
+          New recipe
+        </Button>
+      </nav>
 
-          <nav className="mt-4 flex gap-2 overflow-x-auto lg:block lg:space-y-5 lg:overflow-visible" aria-label="Workspace navigation">
-            {navGroups.map((group) => (
-              <div key={group.label} className="shrink-0">
-                <div className="mb-1 hidden px-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted lg:block">{group.label}</div>
-                <div className="flex gap-1 lg:flex-col">
-                  {group.tabs.map((tabId) => {
-                    const tab = tabs.find((item) => item.id === tabId)!;
-                    const count = navCounts[tab.id];
-                    return (
-                      <button
-                        key={tab.id}
-                        type="button"
-                        onClick={() => {
-                          setActiveTab(tab.id);
-                          setWorkspaceSearch("");
-                        }}
-                        className={`flex items-center justify-between gap-3 whitespace-nowrap rounded-md px-3 py-2 text-left text-sm font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-brand/40 ${
-                          activeTab === tab.id
-                            ? "bg-ink text-white dark:text-[#211411]"
-                            : "text-muted hover:bg-surface-muted hover:text-foreground"
-                        }`}
-                      >
-                        <span>{tab.label}</span>
-                        {count !== undefined && count > 0 && (
-                          <span className={`rounded-full px-1.5 py-0.5 text-[10px] ${activeTab === tab.id ? "bg-black/10 text-current" : "bg-surface-muted text-muted"}`}>
-                            {count}
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            ))}
-          </nav>
-
-          <div className="mt-auto hidden border-t border-border pt-3 lg:block">
-            <button type="button" onClick={handleLogout} className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm text-muted hover:bg-surface-muted hover:text-foreground">
-              <LogOutIcon className="h-4 w-4" />
-              Sign out
-            </button>
-          </div>
-        </aside>
-
-        <main className="min-w-0 space-y-5 py-1">
-          <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-5">
-            <div>
-              <h1 className="text-2xl font-bold tracking-tight text-ink">{activeCopy.title}</h1>
-              <p className="mt-1 max-w-2xl text-sm text-muted">{activeCopy.description}</p>
-            </div>
-            {activeTab !== "research" && (
-              <Button onClick={() => setActiveTab("research")}>
-                <PlusIcon className="h-4 w-4" />
-                New recipe
-              </Button>
-            )}
-          </div>
-
-          {showSearch && (
-            <label className="flex max-w-xl items-center gap-2 rounded-md border border-border bg-white px-3 py-2.5 text-sm text-muted shadow-sm focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/30">
-              <SearchIcon className="h-4 w-4" />
-              <input
-                value={workspaceSearch}
-                onChange={(e) => setWorkspaceSearch(e.target.value)}
-                className="min-w-0 flex-1 bg-transparent text-foreground placeholder:text-muted focus:outline-none"
-                placeholder={searchPlaceholder}
-                aria-label={searchPlaceholder}
-              />
-              {workspaceSearch && (
-                <button type="button" onClick={() => setWorkspaceSearch("")} aria-label="Clear search" className="rounded p-1 hover:bg-surface-muted">
-                  <XIcon className="h-3.5 w-3.5" />
-                </button>
-              )}
-            </label>
-          )}
-
-          {activeTab === "recipes" && (
-            <RecipeFilterBar
-              statusFilter={statusFilter}
-              categoryFilter={categoryFilter}
-              categories={categories}
-              onStatusChange={setStatusFilter}
-              onCategoryChange={setCategoryFilter}
-            />
-          )}
-
-      {activeTab === "dashboard" && (
-        <DashboardTab
-          recipes={adminRecipes}
-          publishedCount={publishedCount}
-          draftCount={draftCount}
-          pendingFeedbackCount={pendingFeedbackCount}
-          trashCount={trash.length}
-          auditLog={auditLog}
-          loadingAnalytics={loadingAnalytics}
-          onNavigate={setActiveTab}
-        />
-      )}
+      <div>
+        <h1 className="text-3xl">{activeCopy.title}</h1>
+        <p className="mt-1 text-sm text-muted">{activeCopy.description}</p>
+      </div>
 
       {activeTab === "recipes" && (
+        <div className="flex flex-wrap items-center gap-2">
+          {views.map((view) => (
+            <button
+              key={view.id}
+              type="button"
+              aria-pressed={recipeView === view.id}
+              onClick={() => setRecipeView(view.id)}
+              className={`min-h-11 rounded-full border px-4 text-sm font-semibold ${
+                recipeView === view.id ? "border-foreground bg-foreground text-background" : "border-border bg-surface hover:border-brand"
+              }`}
+            >
+              {view.label} · {view.count}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {showSearch && (
+        <div className="flex flex-wrap gap-2">
+          <label className="flex min-h-11 min-w-0 flex-1 basis-64 items-center gap-2 rounded-xl border border-border bg-surface px-3 text-sm text-muted focus-within:border-brand">
+            <SearchIcon className="h-4 w-4" />
+            <input
+              value={workspaceSearch}
+              onChange={(e) => setWorkspaceSearch(e.target.value)}
+              className="min-w-0 flex-1 bg-transparent text-foreground placeholder:text-muted focus:outline-none"
+              placeholder={searchPlaceholder}
+              aria-label={searchPlaceholder}
+            />
+            {workspaceSearch && (
+              <button type="button" onClick={() => setWorkspaceSearch("")} aria-label="Clear search" className="rounded p-1 hover:bg-surface-muted">
+                <XIcon className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </label>
+          {activeTab === "recipes" && showList && categories.length > 0 && (
+            <select
+              value={categoryFilter}
+              onChange={(e) => setCategoryFilter(e.target.value)}
+              className="min-h-11 rounded-xl border border-border bg-surface px-3 text-sm"
+              aria-label="Filter by category"
+            >
+              <option value="all">All categories</option>
+              {categories.map((category) => (
+                <option key={category} value={category}>
+                  {category}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+      )}
+
+      {activeTab === "recipes" && showList && (
         <RecipesTab
           loading={loadingRecipes}
           recipes={filteredRecipes}
@@ -507,7 +474,7 @@ export default function AdminPage() {
         />
       )}
 
-      {activeTab === "feedback" && (
+      {activeTab === "recipes" && recipeView === "flagged" && (
         <FeedbackTab
           loadingFeedback={loadingFeedback}
           pendingFeedback={filteredFeedback}
@@ -516,7 +483,7 @@ export default function AdminPage() {
         />
       )}
 
-      {activeTab === "trash" && (
+      {activeTab === "recipes" && recipeView === "deleted" && (
         <TrashTab loading={loadingRecipes} recipes={filteredTrash} totalRecipes={trash.length} onChanged={handleRecipesChanged} />
       )}
 
@@ -535,253 +502,6 @@ export default function AdminPage() {
       {activeTab === "models" && (
         <ModelsTab loading={loadingLLMSettings} settings={llmSettings} searchQuery={workspaceSearch} onChanged={loadLLMSettings} />
       )}
-        </main>
-        </div>
-    </div>
-  );
-}
-
-function DashboardTab({
-  recipes,
-  publishedCount,
-  draftCount,
-  pendingFeedbackCount,
-  trashCount,
-  auditLog,
-  loadingAnalytics,
-  onNavigate,
-}: {
-  recipes: AdminRecipeSummary[];
-  publishedCount: number;
-  draftCount: number;
-  pendingFeedbackCount: number;
-  trashCount: number;
-  auditLog: AdminAuditLog[];
-  loadingAnalytics: boolean;
-  onNavigate: (tab: WorkspaceTab) => void;
-}) {
-  const drafts = recipes.filter((recipe) => recipe.status === "draft");
-  const published = recipes.filter((recipe) => recipe.status === "published");
-  const publishedMissingHero = published.filter((recipe) => !recipe.hero_image_url);
-  const missingIntro = recipes.filter((recipe) => !recipe.intro?.trim());
-  const staleDrafts = drafts.filter((recipe) => isOlderThanDays(recipe.updated_at, 14));
-  const activeDrafts = [...drafts]
-    .sort((a, b) => timestampValue(b.updated_at) - timestampValue(a.updated_at))
-    .slice(0, 6);
-
-  const attentionItems = [
-    {
-      label: "Drafts waiting review",
-      detail: "Open the draft queue and move publishable recipes forward.",
-      value: draftCount,
-      tab: "recipes" as WorkspaceTab,
-      tone: "warning",
-    },
-    {
-      label: "Feedback pending approval",
-      detail: "AI-screened reviews and comments need an admin decision.",
-      value: pendingFeedbackCount,
-      tab: "feedback" as WorkspaceTab,
-      tone: "danger",
-    },
-    {
-      label: "Published recipes without hero images",
-      detail: "These are live, but visually underpowered.",
-      value: publishedMissingHero.length,
-      tab: "recipes" as WorkspaceTab,
-      tone: "warning",
-    },
-    {
-      label: "Recipes missing intro copy",
-      detail: "Add a short intro so cards, search, and recipe pages feel complete.",
-      value: missingIntro.length,
-      tab: "recipes" as WorkspaceTab,
-      tone: "warning",
-    },
-    {
-      label: "Trash ready for cleanup",
-      detail: "Restore useful records or permanently remove old clutter.",
-      value: trashCount,
-      tab: "trash" as WorkspaceTab,
-      tone: "danger",
-    },
-  ];
-
-  const openAttentionItems = attentionItems.filter((item) => item.value > 0);
-
-  return (
-    <div className="space-y-5">
-      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-border bg-border shadow-sm lg:grid-cols-4">
-        {[
-          { label: "Published", value: publishedCount, detail: "Live now", tab: "recipes" as WorkspaceTab },
-          { label: "Drafts", value: draftCount, detail: `${staleDrafts.length} stale`, tab: "recipes" as WorkspaceTab },
-          { label: "Feedback", value: pendingFeedbackCount, detail: "Needs review", tab: "feedback" as WorkspaceTab },
-          { label: "Trash", value: trashCount, detail: "Ready for cleanup", tab: "trash" as WorkspaceTab },
-        ].map((metric) => (
-          <button key={metric.label} type="button" onClick={() => onNavigate(metric.tab)} className="bg-white p-4 text-left transition hover:bg-surface focus:outline-none focus:ring-2 focus:ring-inset focus:ring-brand/40">
-            <span className="text-xs font-medium text-muted">{metric.label}</span>
-            <span className="mt-1 block text-2xl font-bold text-ink">{metric.value}</span>
-            <span className="mt-0.5 block text-xs text-muted">{metric.detail}</span>
-          </button>
-        ))}
-      </div>
-
-      <div className="grid gap-5 xl:grid-cols-[0.8fr_1.2fr]">
-        <Card className="bg-white">
-          <CardBody>
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <div className="font-semibold text-ink">Needs attention</div>
-                <p className="text-xs text-muted">Only items that need action.</p>
-              </div>
-              <span className="rounded-full bg-warning/15 px-2 py-1 text-xs font-semibold text-warning">{openAttentionItems.length}</span>
-            </div>
-            {openAttentionItems.length ? (
-              <div className="mt-4 divide-y divide-border">
-                {openAttentionItems.slice(0, 4).map((item) => (
-                <button
-                  key={item.label}
-                  type="button"
-                  onClick={() => onNavigate(item.tab)}
-                  className="flex w-full items-center justify-between gap-3 py-3 text-left first:pt-0 last:pb-0 hover:text-accent focus:outline-none"
-                >
-                  <span>
-                    <span className="block text-sm font-medium text-foreground">{item.label}</span>
-                    <span className="mt-0.5 block text-xs text-muted">{item.detail}</span>
-                  </span>
-                  <span className={`shrink-0 rounded-full px-2 py-1 text-xs font-semibold ${item.tone === "danger" ? "bg-danger/10 text-danger" : "bg-warning/15 text-warning"}`}>{item.value}</span>
-                </button>
-              ))}
-              </div>
-            ) : (
-              <div className="mt-6 text-sm text-muted">Everything is clear. No action needed.</div>
-            )}
-          </CardBody>
-        </Card>
-
-        <Card className="bg-white">
-          <CardBody>
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <div className="font-semibold text-ink">Continue working</div>
-                <p className="text-xs text-muted">Your most recently updated drafts.</p>
-              </div>
-              <button type="button" onClick={() => onNavigate("recipes")} className="text-xs font-semibold text-accent hover:underline">View all</button>
-            </div>
-            {activeDrafts.length ? (
-              <div className="mt-4 divide-y divide-border">
-                {activeDrafts.slice(0, 5).map((recipe) => (
-                  <Link key={recipe.version_id} href={adminRecipeHref(recipe)} className="flex items-center justify-between gap-4 py-3 first:pt-0 last:pb-0 hover:text-accent">
-                    <span className="min-w-0">
-                      <span className="block truncate text-sm font-medium text-foreground">{recipe.name}</span>
-                      <span className="mt-0.5 block text-xs text-muted">Updated {formatDate(recipe.updated_at)}</span>
-                    </span>
-                    <span className="hidden shrink-0 gap-1 sm:flex">
-                      {draftBadges(recipe).slice(0, 2).map((badge) => <span key={badge} className="rounded-full bg-surface-muted px-2 py-1 text-[10px] font-medium text-muted">{badge}</span>)}
-                    </span>
-                  </Link>
-                ))}
-              </div>
-            ) : (
-              <div className="mt-6 text-sm text-muted">No active drafts.</div>
-            )}
-          </CardBody>
-        </Card>
-      </div>
-
-      <Card className="bg-white">
-        <CardBody>
-          <div className="flex items-center justify-between gap-3">
-            <div className="font-semibold text-ink">Recent activity</div>
-            <button type="button" onClick={() => onNavigate("analytics")} className="text-xs font-semibold text-accent hover:underline">View analytics</button>
-          </div>
-          {loadingAnalytics ? <PageSpinner label="Loading activity..." /> : auditLog.length ? (
-            <div className="mt-3 divide-y divide-border">
-              {auditLog.slice(0, 4).map((row) => (
-                <div key={row.log_id} className="flex items-center justify-between gap-4 py-2.5 text-sm">
-                  <span className="capitalize text-foreground">{row.action.replaceAll("_", " ")}</span>
-                  <span className="shrink-0 text-xs text-muted">{formatDate(row.created_at)}</span>
-                </div>
-              ))}
-            </div>
-          ) : <div className="mt-4 text-sm text-muted">No activity yet.</div>}
-        </CardBody>
-      </Card>
-    </div>
-  );
-}
-
-function timestampValue(value: string | null) {
-  if (!value) return 0;
-  const parsed = Date.parse(value);
-  return Number.isNaN(parsed) ? 0 : parsed;
-}
-
-function isOlderThanDays(value: string | null, days: number) {
-  const timestamp = timestampValue(value);
-  if (!timestamp) return false;
-  return Date.now() - timestamp > days * 24 * 60 * 60 * 1000;
-}
-
-function draftBadges(recipe: AdminRecipeSummary) {
-  const badges = [];
-  if (!recipe.hero_image_url) badges.push("Needs image");
-  if (!recipe.intro?.trim()) badges.push("Needs intro");
-  if (isOlderThanDays(recipe.updated_at, 14)) badges.push("Stale");
-  if (!badges.length) badges.push("Ready to review");
-  return badges;
-}
-
-function DashboardFact({ label, value }: { label: string; value: number }) {
-  return (
-    <div className="rounded-md border border-border bg-surface p-3">
-      <div className="text-2xl font-bold text-ink">{value}</div>
-      <div className="mt-1 text-xs font-medium uppercase tracking-wide text-muted">{label}</div>
-    </div>
-  );
-}
-
-function RecipeFilterBar({
-  statusFilter,
-  categoryFilter,
-  categories,
-  onStatusChange,
-  onCategoryChange,
-}: {
-  statusFilter: RecipeStatusFilter;
-  categoryFilter: string;
-  categories: string[];
-  onStatusChange: (value: RecipeStatusFilter) => void;
-  onCategoryChange: (value: string) => void;
-}) {
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-white p-3 shadow-sm">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-xs font-semibold uppercase tracking-wide text-muted">Filters</span>
-        <select
-          value={statusFilter}
-          onChange={(e) => onStatusChange(e.target.value as RecipeStatusFilter)}
-          className="rounded-md border border-border bg-surface px-3 py-2 text-sm focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/40"
-          aria-label="Filter by status"
-        >
-          <option value="all">All statuses</option>
-          <option value="published">Published</option>
-          <option value="draft">Drafts</option>
-        </select>
-        <select
-          value={categoryFilter}
-          onChange={(e) => onCategoryChange(e.target.value)}
-          className="rounded-md border border-border bg-surface px-3 py-2 text-sm focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/40"
-          aria-label="Filter by category"
-        >
-          <option value="all">All categories</option>
-          {categories.map((category) => (
-            <option key={category} value={category}>
-              {category}
-            </option>
-          ))}
-        </select>
-      </div>
     </div>
   );
 }
@@ -864,7 +584,7 @@ function NewRecipeTab({
           type="button"
           onClick={() => setMode("ai")}
           className={`relative z-10 whitespace-nowrap rounded-full px-3 font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-brand/40 ${
-            mode === "ai" ? "text-white dark:text-[#211411]" : "text-muted hover:text-foreground"
+            mode === "ai" ? "text-white dark:text-brand-contrast" : "text-muted hover:text-foreground"
           }`}
           aria-pressed={mode === "ai"}
         >
@@ -874,7 +594,7 @@ function NewRecipeTab({
           type="button"
           onClick={() => setMode("import")}
           className={`relative z-10 whitespace-nowrap rounded-full px-3 font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-brand/40 ${
-            mode === "import" ? "text-white dark:text-[#211411]" : "text-muted hover:text-foreground"
+            mode === "import" ? "text-white dark:text-brand-contrast" : "text-muted hover:text-foreground"
           }`}
           aria-pressed={mode === "import"}
         >
@@ -1525,10 +1245,17 @@ function formatDate(value: string | null) {
   return new Date(value).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
 
+function DashboardFact({ label, value }: { label: string; value: number }) {
+  return (
+    <div className="rounded-md border border-border bg-surface p-3">
+      <div className="text-2xl font-bold text-ink">{value}</div>
+      <div className="mt-1 text-xs font-medium uppercase tracking-wide text-muted">{label}</div>
+    </div>
+  );
+}
+
 function getSearchPlaceholder(tab: WorkspaceTab) {
   if (tab === "recipes") return "Search recipes and drafts";
-  if (tab === "feedback") return "Search flagged feedback";
-  if (tab === "trash") return "Search trash";
   if (tab === "models") return "Search model workflows";
   if (tab === "analytics") return "Search activity and usage";
   if (tab === "research") return "Search or jump to actions";

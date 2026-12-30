@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { usePathname, useRouter } from "next/navigation";
 import { useAssistant } from "@/context/AssistantContext";
 import { useAuth } from "@/context/AuthContext";
@@ -177,7 +178,7 @@ function ProposalPanel({
     <div className="space-y-3">
       <button
         type="button"
-        className="rounded-md bg-brand px-2.5 py-1 text-xs font-medium text-white dark:text-[#211411] hover:bg-brand-hover"
+        className="rounded-md bg-brand px-2.5 py-1 text-xs font-medium text-white dark:text-brand-contrast hover:bg-brand-hover"
         onClick={onApply}
       >
         Apply this to a draft →
@@ -242,7 +243,7 @@ function ProposalPanel({
 }
 
 export function AssistantSearchBar() {
-  const { open, setOpen, target } = useAssistant();
+  const { open, setOpen, target, pendingPrompt, setPendingPrompt } = useAssistant();
   const { isAdmin } = useAuth();
   const { recipes, reload } = useRecipes();
   const { push: toast } = useToast();
@@ -597,7 +598,7 @@ export function AssistantSearchBar() {
           </div>
           <div className="flex items-center gap-2">
             <button
-              className="rounded-md bg-brand px-2.5 py-1 text-xs font-medium text-white dark:text-[#211411] hover:bg-brand-hover"
+              className="rounded-md bg-brand px-2.5 py-1 text-xs font-medium text-white dark:text-brand-contrast hover:bg-brand-hover"
               onClick={() => handleSaveDraft(result)}
             >
               Save recipe
@@ -640,6 +641,14 @@ export function AssistantSearchBar() {
     }
   }
 
+  useEffect(() => {
+    if (!pendingPrompt || sending) return;
+    setPendingPrompt(null);
+    void sendMessage(pendingPrompt);
+    // sendMessage is recreated every render; only a new prompt should trigger this.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingPrompt, sending]);
+
   async function handleSend(e: FormEvent) {
     e.preventDefault();
     await sendMessage(input);
@@ -656,9 +665,9 @@ export function AssistantSearchBar() {
 
   return (
     <>
-      <form onSubmit={handleHeaderSubmit} className={`ml-auto min-w-0 flex-1 max-w-sm ${
+      <form onSubmit={handleHeaderSubmit} className={`ml-auto min-w-11 flex-1 max-w-sm ${
         // The home page has its own search box; two would be confusing.
-        normalizedPathname === "/" ? "invisible" : ""
+        normalizedPathname === "/" ? "invisible" : isAdmin ? "" : "max-sm:invisible" // phones use the ask box on the recipe
       }`}>
         <div className="relative">
           <SparklesIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
@@ -679,7 +688,7 @@ export function AssistantSearchBar() {
         </div>
       </form>
 
-      {open && (
+      {open && createPortal(
         <div className="fixed inset-0 z-[80] flex justify-end">
           <button
             type="button"
@@ -790,7 +799,7 @@ export function AssistantSearchBar() {
                   disabled={!input.trim() || sending}
                   aria-label="Send to Ask CurryForward"
                   title="Send"
-                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand text-white dark:text-[#211411] disabled:opacity-50"
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand text-white dark:text-brand-contrast disabled:opacity-50"
                 >
                   {sending ? (
                     <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
@@ -802,7 +811,7 @@ export function AssistantSearchBar() {
             </form>
           </aside>
         </div>
-      )}
+        , document.body)}
     </>
   );
 }

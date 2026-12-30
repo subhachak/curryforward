@@ -38,13 +38,8 @@ function LoginForm() {
       <Card>
         <CardBody className="space-y-4">
           <div>
-            <h1 className="text-lg font-semibold">Admin log in</h1>
-            <p className="text-sm text-muted mt-1">
-              Enter the admin secret from the backend&apos;s <code className="rounded bg-stone-100 px-1">.env</code>{" "}
-              (<code className="rounded bg-stone-100 px-1">ADMIN_TOKEN</code>) to unlock copying,
-              saving chat edits, and the workspace. Without it, you can still browse
-              and try chat customization — previews just won&apos;t be saved.
-            </p>
+            <h1 className="text-2xl">Sign in</h1>
+            <p className="mt-1 text-sm text-muted">For the site owner. You don&apos;t need an account to browse and cook.</p>
           </div>
           <form onSubmit={handleSubmit} className="space-y-3">
             <div>
@@ -57,12 +52,12 @@ function LoginForm() {
                 autoFocus
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Admin secret"
+                autoComplete="current-password"
               />
             </div>
             {error && <p className="text-sm text-danger">{error}</p>}
             <Button type="submit" className="w-full" loading={loading} disabled={!password}>
-              Log in
+              Sign in
             </Button>
           </form>
         </CardBody>

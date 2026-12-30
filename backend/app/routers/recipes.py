@@ -303,6 +303,16 @@ class GenerateRequest(BaseModel):
     flavor_profile: list[str] = []
 
 
+def _summary_servings(recipe: RecipeVersion) -> int | None:
+    if recipe.serving_count:
+        return max(1, round(recipe.serving_count))
+    amount, size = recipe.base_servings_amount, recipe.serving_size_amount
+    unit = (recipe.base_servings_unit or "").strip().lower()
+    if amount and unit == "g":
+        return max(1, round(amount / size)) if size else None
+    return round(amount) if amount and unit.startswith("serving") else None
+
+
 @router.get("/recipes", response_model=list[RecipeSummaryResponse], response_model_exclude_none=True)
 def list_recipes(db: Session = Depends(get_db), role: str = Depends(get_role)):
     """Returns the current-head version of every distinct recipe_id. Draft
@@ -341,6 +351,11 @@ def list_recipes(db: Session = Depends(get_db), role: str = Depends(get_role)):
             "hero_image_url": _secure_public_url(r.hero_image_url),
             "created_at": r.created_at.isoformat() if r.created_at else None,
             "intro": r.intro,
+            "total_minutes": (r.prep_time_minutes or 0) + (r.cook_time_minutes or 0) or None,
+            "servings": _summary_servings(r),
+            "ingredient_names": [
+                i["name"] for c in (r.components or []) for i in c.get("ingredients", []) if i.get("name")
+            ],
             "like_count": like_counts.get(r.recipe_id, 0),
             "first_created_at": first_created[r.recipe_id].isoformat() if first_created.get(r.recipe_id) else None,
             **({"status": r.status or "published"} if role == "admin" else {}),

@@ -21,10 +21,10 @@ export function RecipeSearch({ initialQuery = "", className = "" }: { initialQue
         value={query}
         onChange={(event) => setQuery(event.target.value)}
         aria-label="Search recipes"
-        placeholder="Try chocolate cake or Bengali"
-        className="min-h-12 min-w-0 flex-1 rounded-lg border border-border bg-surface px-4 text-foreground placeholder:text-muted focus:border-brand focus:outline-none focus:ring-[3px] focus:ring-brand/25"
+        placeholder="A dish or an ingredient"
+        className="min-h-14 min-w-0 flex-1 rounded-xl border border-border bg-surface px-4 text-foreground placeholder:text-muted focus:border-brand focus:outline-none focus:ring-[3px] focus:ring-brand/25"
       />
-      <Button type="submit">Search</Button>
+      <Button type="submit" className="min-h-14">Find recipes</Button>
     </form>
   );
 }

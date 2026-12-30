@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ChangeEvent, DragEvent, ReactNode } from "react";
 import { Card, CardBody } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
+import { Button } from "@/components/ui/Button";
 import { IconButton } from "@/components/ui/IconButton";
 import { CheckIcon, PlusIcon, RefreshIcon, SparklesIcon, UploadIcon, XIcon } from "@/components/ui/icons";
 import { NutritionCard } from "@/components/NutritionCard";
@@ -410,6 +411,9 @@ interface ResearchDocumentPreviewProps {
   onClearHighlights?: () => void;
 }
 
+// Outside the component because saving a draft remounts the editor.
+const openIngredientRows = new Set<string>();
+
 export function ResearchDocumentPreview({
   recipe,
   previewMode,
@@ -450,6 +454,7 @@ export function ResearchDocumentPreview({
   const [steps, setSteps] = useState<StepRow[]>(() => toStepRows(recipe));
   const [dragging, setDragging] = useState<DragState>(null);
   const [suggesting, setSuggesting] = useState<string | null>(null);
+  const [openRows, setOpenRows] = useState(() => new Set(openIngredientRows));
   // Latest rows, for code that resumes after an await.
   const componentsRef = useRef(components);
   useEffect(() => {
@@ -611,6 +616,11 @@ export function ResearchDocumentPreview({
       serving_size_unit: "g",
     });
   }
+  function toggleRow(key: string) {
+    if (!openIngredientRows.delete(key)) openIngredientRows.add(key);
+    setOpenRows(new Set(openIngredientRows));
+  }
+
   async function requestGrams(key: string, ingredientName: string | null) {
     setSuggesting(key);
     try {
@@ -1010,18 +1020,19 @@ export function ResearchDocumentPreview({
                         : "bg-surface-muted"
                     }`}
                   >
-                    <div className="flex gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <DragHandle
                         label="Drag ingredient to reorder"
                         onDragStart={(event) => startDrag(event, { type: "ingredient", componentIndex: ci, from: ii })}
                         onDragEnd={() => setDragging(null)}
                       />
-                      <div className="w-24 shrink-0">
+                      <div className="w-20 shrink-0">
                         <Input
                           value={ing.amount}
                           onChange={(e) => updateIngredient(ci, ii, { amount: e.target.value })}
                           onBlur={() => commitComponents(components)}
                           placeholder="Grams"
+                          aria-label={`Grams of ${ing.name || "ingredient"}`}
                           inputMode="decimal"
                         />
                       </div>
@@ -1032,7 +1043,27 @@ export function ResearchDocumentPreview({
                         disabled={!ing.name.trim() || suggesting !== null}
                         onClick={() => void suggestIngredientGrams(ci, ii)}
                       />
-                      <div className="w-20 shrink-0">
+                      <div className="min-w-0 flex-1 basis-40">
+                        <Input
+                          value={ing.name}
+                          onChange={(e) => updateIngredient(ci, ii, { name: e.target.value })}
+                          onBlur={() => commitComponents(components)}
+                          placeholder="Ingredient name"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        aria-expanded={openRows.has(`${recipe.version_id}:${ci}-${ii}`)}
+                        aria-label={`Units and removal for ${ing.name || "ingredient"}`}
+                        onClick={() => toggleRow(`${recipe.version_id}:${ci}-${ii}`)}
+                        className="h-10 w-10 shrink-0 rounded-md border border-border bg-surface font-bold hover:border-brand"
+                      >
+                        ⋯
+                      </button>
+                    </div>
+                    {openRows.has(`${recipe.version_id}:${ci}-${ii}`) && (
+                      <div className="flex flex-wrap items-center gap-2">
+                      <div className="w-24 shrink-0">
                         <select
                           value={ing.displayUnit}
                           onChange={(e) => {
@@ -1060,25 +1091,21 @@ export function ResearchDocumentPreview({
                           ))}
                         </select>
                       </div>
-                      <div className="flex-1">
-                        <Input
-                          value={ing.name}
-                          onChange={(e) => updateIngredient(ci, ii, { name: e.target.value })}
-                          onBlur={() => commitComponents(components)}
-                          placeholder="Ingredient name"
-                        />
-                      </div>
-                      {component.ingredients.length > 1 && (
-                        <IconButton label="Remove ingredient" icon={<XIcon />} variant="ghost" onClick={() => removeIngredient(ci, ii)} />
-                      )}
-                    </div>
                     <Input
                       value={ing.unitOptionsText}
                       onChange={(e) => updateIngredient(ci, ii, { unitOptionsText: e.target.value })}
                       onBlur={() => commitComponents(components)}
-                      placeholder="Optional custom conversions, e.g. 1 cup; 2 cloves. Grams remain canonical."
-                      className="text-xs"
+                      placeholder="Other measures, e.g. 1 cup; 2 cloves"
+                      className="min-w-0 flex-1 basis-56 text-sm"
                     />
+                        {component.ingredients.length > 1 && (
+                          <Button size="sm" variant="ghost" onClick={() => removeIngredient(ci, ii)}>
+                            <XIcon className="h-4 w-4" />
+                            Remove
+                          </Button>
+                        )}
+                      </div>
+                    )}
                     <IngredientNutritionIssue issue={nutritionIssueForIngredient(ing.name)} />
                   </div>
                 ))}

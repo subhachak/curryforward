@@ -1,23 +1,17 @@
 "use client";
 
-import { Fragment, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
-import { IconButton } from "@/components/ui/IconButton";
 import { MoreMenu, type MenuItem } from "@/components/ui/Menu";
 import {
   CopyIcon,
-  DownloadIcon,
-  EyeIcon,
   EyeOffIcon,
-  HeartIcon,
   PencilIcon,
   TrashIcon,
-  XIcon,
-  CheckIcon,
 } from "@/components/ui/icons";
 import { useToast } from "@/context/ToastContext";
 import { api, ApiError } from "@/lib/api";
@@ -31,13 +25,26 @@ interface RecipeManagementTableProps {
 
 type SortKey = "updated" | "name" | "status" | "completeness" | "views";
 
-const columns: { key: SortKey; label: string }[] = [
-  { key: "name", label: "Recipe" },
-  { key: "status", label: "Status" },
-  { key: "completeness", label: "Complete" },
-  { key: "views", label: "Engagement" },
-  { key: "updated", label: "Updated" },
+const sortOptions: { key: SortKey; label: string }[] = [
+  { key: "updated", label: "Recently changed" },
+  { key: "name", label: "Name" },
+  { key: "completeness", label: "Most complete" },
+  { key: "views", label: "Most viewed" },
 ];
+
+/** In the order they are worth fixing. */
+const gapLabels: [keyof AdminRecipeSummary["completeness"], string][] = [
+  ["ingredients", "ingredients"],
+  ["steps", "steps"],
+  ["image", "a photo"],
+  ["intro", "an intro"],
+  ["category", "a category"],
+  ["timing", "timing"],
+];
+
+function missingParts(recipe: AdminRecipeSummary) {
+  return gapLabels.filter(([key]) => !recipe.completeness[key]).map(([, label]) => label);
+}
 
 export function RecipeManagementTable({ recipes, onChanged }: RecipeManagementTableProps) {
   const { push } = useToast();
@@ -52,7 +59,6 @@ export function RecipeManagementTable({ recipes, onChanged }: RecipeManagementTa
     const rows = [...recipes];
     rows.sort((a, b) => {
       if (sortBy === "name") return a.name.localeCompare(b.name);
-      if (sortBy === "status") return a.status.localeCompare(b.status) || a.name.localeCompare(b.name);
       if (sortBy === "completeness") return completenessScore(b) - completenessScore(a) || a.name.localeCompare(b.name);
       if (sortBy === "views") return b.view_count - a.view_count || a.name.localeCompare(b.name);
       return new Date(b.updated_at || 0).getTime() - new Date(a.updated_at || 0).getTime();
@@ -70,8 +76,8 @@ export function RecipeManagementTable({ recipes, onChanged }: RecipeManagementTa
 
   if (recipes.length === 0) {
     return (
-      <Card className="bg-white">
-        <CardBody className="text-sm text-muted">No recipes yet.</CardBody>
+      <Card>
+        <CardBody className="text-sm text-muted">Nothing here.</CardBody>
       </Card>
     );
   }
@@ -191,6 +197,18 @@ export function RecipeManagementTable({ recipes, onChanged }: RecipeManagementTa
             />
             Select all
           </label>
+          <select
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as SortKey)}
+            aria-label="Sort recipes"
+            className="min-h-9 rounded-lg border border-border bg-surface px-2 text-sm"
+          >
+            {sortOptions.map((option) => (
+              <option key={option.key} value={option.key}>
+                {option.label}
+              </option>
+            ))}
+          </select>
           {selectedRecipes.length > 0 && (
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs text-muted">{selectedRecipes.length} selected</span>
@@ -210,33 +228,16 @@ export function RecipeManagementTable({ recipes, onChanged }: RecipeManagementTa
           )}
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[900px] border-collapse text-sm">
-            <thead>
-              <tr className="border-b border-border text-left text-xs font-semibold uppercase tracking-wide text-muted">
-                <th className="w-9 py-2 pr-2" />
-                {columns.map((col) => (
-                  <th key={col.key} className="py-2 pr-4 font-semibold">
-                    <button
-                      type="button"
-                      onClick={() => setSortBy(col.key)}
-                      className={`inline-flex items-center gap-1 transition-colors hover:text-foreground ${
-                        sortBy === col.key ? "text-ink" : ""
-                      }`}
-                    >
-                      {col.label}
-                      {sortBy === col.key && <span aria-hidden>↓</span>}
-                    </button>
-                  </th>
-                ))}
-                <th className="w-10 py-2" />
-              </tr>
-            </thead>
-            <tbody>
-              {sortedRecipes.map((r) => {
+        <ul>
+          {sortedRecipes.map((r) => {
                 const busy = pendingId === r.recipe_id;
-                const score = completenessScore(r);
-                const missing = completenessEntries(r).filter(([, complete]) => !complete).map(([label]) => label);
+                const missing = missingParts(r);
+                const gaps = missing.length ? `Missing ${missing.join(", ")}` : "";
+                const note =
+                  r.status === "draft"
+                    ? gaps || "Ready to publish"
+                    : gaps || `${r.view_count} view${r.view_count === 1 ? "" : "s"} · ${r.like_count} like${r.like_count === 1 ? "" : "s"}`;
+                const action = r.status === "published" ? "Edit" : missing.length ? "Finish" : "Review";
                 const menuItems: MenuItem[] = [
                   {
                     label: r.status === "published" ? "Create or open edit draft" : "Edit draft",
@@ -256,170 +257,74 @@ export function RecipeManagementTable({ recipes, onChanged }: RecipeManagementTa
                     danger: true,
                   },
                 ];
-                return (
-                  <Fragment key={r.version_id}>
-                    <tr className="border-b border-border align-top last:border-0 hover:bg-surface-muted/60">
-                      <td className="py-2.5 pr-2">
-                        <input
-                          type="checkbox"
-                          checked={selectedIds.has(r.version_id)}
-                          onChange={(e) => {
-                            setSelectedIds((current) => {
-                              const next = new Set(current);
-                              if (e.target.checked) next.add(r.version_id);
-                              else next.delete(r.version_id);
-                              return next;
-                            });
-                          }}
-                          className="mt-1 h-4 w-4 shrink-0 rounded border-border accent-accent"
-                          aria-label={`Select ${r.name}`}
-                        />
-                      </td>
-                      <td className="py-2.5 pr-4">
-                        <div className="flex min-w-0 items-start gap-3">
-                          {r.hero_image_url ? (
-                            // eslint-disable-next-line @next/next/no-img-element
-                            <img
-                              src={r.hero_image_url}
-                              alt=""
-                              className="food-image h-10 w-10 shrink-0 rounded-md border border-border object-cover"
-                            />
-                          ) : (
-                            <div
-                              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-border bg-gradient-to-br from-brand-soft to-accent-soft"
-                              aria-hidden
-                            >
-                              {/* eslint-disable-next-line @next/next/no-img-element */}
-                              <img src="/brand/cf/logos/symbol-light.svg" alt="" className="theme-asset h-5 w-auto opacity-80" />
-                            </div>
-                          )}
-                          <div className="min-w-0">
-                            <button
-                              type="button"
-                              onClick={() => editRecipe(r)}
-                              className="truncate text-left text-sm font-semibold text-ink hover:underline"
-                              title="Open in editor"
-                            >
-                              {r.name}
-                            </button>
-                            {r.status === "published" && (
-                              <Link
-                                href={publicRecipeHref(r)}
-                                className="ml-2 inline-flex items-center gap-0.5 text-xs text-muted hover:text-accent"
-                              >
-                                View live <EyeIcon className="h-3 w-3" />
-                              </Link>
-                            )}
-                            {r.intro && <p className="mt-0.5 line-clamp-1 text-xs text-muted">{r.intro}</p>}
-                          </div>
-                        </div>
-                      </td>
-                      <td className="py-2.5 pr-4">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <Badge tone={r.status === "published" ? "success" : "warning"} className="uppercase">
-                            {r.status}
-                          </Badge>
-                          {r.category && <Badge tone="neutral">{r.category}</Badge>}
-                        </div>
-                      </td>
-                      <td className="py-2.5 pr-4">
-                        <div
-                          className={`flex items-center gap-1.5 text-xs font-medium ${score === 6 ? "text-success" : "text-warning"}`}
-                          title={missing.length ? `Missing: ${missing.join(", ")}` : "All recipe details complete"}
-                        >
-                          <span className="flex gap-0.5" aria-hidden>
-                            {completenessEntries(r).map(([label, complete]) => (
-                              <span key={label} className={`h-2 w-2 rounded-full ${complete ? "bg-success" : "bg-border"}`} />
-                            ))}
-                          </span>
-                          {score}/6
-                        </div>
-                      </td>
-                      <td className="py-2.5 pr-4 text-xs text-muted">
-                        <div className="flex flex-wrap items-center gap-2.5">
-                          <span className="inline-flex items-center gap-1">
-                            <EyeIcon className="h-3.5 w-3.5" />
-                            {r.view_count}
-                          </span>
-                          <span className="inline-flex items-center gap-1">
-                            <DownloadIcon className="h-3.5 w-3.5" />
-                            {r.download_count}
-                          </span>
-                          <span className="inline-flex items-center gap-1">
-                            <HeartIcon className="h-3.5 w-3.5" fill={r.like_count > 0 ? "currentColor" : "none"} />
-                            {r.like_count}
-                          </span>
-                        </div>
-                      </td>
-                      <td className="py-2.5 pr-4 text-xs text-muted">
-                        <div>{formatDate(r.updated_at)}</div>
-                        <div className="mt-0.5">{r.first_published_at ? `Published ${formatDate(r.first_published_at)}` : "Not published"}</div>
-                      </td>
-                      <td className="py-2.5 text-right">
-                        <div className="flex items-center justify-end gap-1.5">
-                          {busy && (
-                            <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent text-muted" />
-                          )}
-                          <MoreMenu items={menuItems} label={`More actions for ${r.name}`} />
-                        </div>
-                      </td>
-                    </tr>
-                    {confirmingDeleteId === r.recipe_id && (
-                      <tr className="border-b border-danger/30 bg-danger-soft/20 last:border-0">
-                        <td colSpan={columns.length + 2} className="px-2 py-3">
-                          <div className="flex flex-wrap items-center justify-between gap-3">
-                            <div className="text-sm">
-                              Move draft <strong>{r.name}</strong> to Trash? You can restore it later.
-                            </div>
-                            <div className="flex gap-1.5">
-                              <IconButton
-                                label="Cancel"
-                                icon={<XIcon />}
-                                variant="secondary"
-                                onClick={() => setConfirmingDeleteId(null)}
-                              />
-                              <IconButton
-                                label="Confirm move to Trash"
-                                icon={<CheckIcon />}
-                                variant="danger"
-                                loading={busy}
-                                onClick={() => del(r)}
-                              />
-                            </div>
-                          </div>
-                        </td>
-                      </tr>
+            return (
+              <li key={r.version_id} className="border-t border-border py-3">
+                <div className="flex flex-wrap items-center gap-3">
+                  <input
+                    type="checkbox"
+                    checked={selectedIds.has(r.version_id)}
+                    onChange={(e) => {
+                      setSelectedIds((current) => {
+                        const next = new Set(current);
+                        if (e.target.checked) next.add(r.version_id);
+                        else next.delete(r.version_id);
+                        return next;
+                      });
+                    }}
+                    className="h-5 w-5 shrink-0 accent-brand"
+                    aria-label={`Select ${r.name}`}
+                  />
+                  {r.hero_image_url ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={r.hero_image_url} alt="" className="h-14 w-14 shrink-0 rounded-xl object-cover" />
+                  ) : (
+                    <div className="h-14 w-14 shrink-0 rounded-xl bg-brand-soft" aria-hidden />
+                  )}
+                  <div className="min-w-0 flex-1 basis-40">
+                    <button type="button" onClick={() => editRecipe(r)} className="text-left font-semibold hover:underline">
+                      {r.name}
+                    </button>
+                    <p className="text-sm text-muted">{note}</p>
+                    {r.status === "published" && (
+                      <Link href={publicRecipeHref(r)} className="text-sm font-semibold text-brand hover:underline">
+                        View live
+                      </Link>
                     )}
-                  </Fragment>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-        <p className="mt-3 text-xs text-muted">
-          Complete = ingredients, steps, intro, timing, image, category — hover the dots on any row for what&rsquo;s missing.
-        </p>
+                  </div>
+                  <div className="ml-auto flex items-center gap-2">
+                    <Badge tone={r.status === "published" ? "success" : "warning"}>
+                      {r.status === "published" ? "Live" : "Draft"}
+                    </Badge>
+                    <Button variant="secondary" loading={busy} onClick={() => editRecipe(r)} className="min-w-24">
+                      {action}
+                    </Button>
+                    <MoreMenu items={menuItems} label={`More actions for ${r.name}`} />
+                  </div>
+                </div>
+                {confirmingDeleteId === r.recipe_id && (
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-danger-soft p-3">
+                    <div className="text-sm">
+                      Move draft <strong>{r.name}</strong> to Trash? You can restore it later.
+                    </div>
+                    <div className="flex gap-2">
+                      <Button variant="secondary" onClick={() => setConfirmingDeleteId(null)}>
+                        Cancel
+                      </Button>
+                      <Button variant="danger" loading={busy} onClick={() => del(r)}>
+                        Move to Trash
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
       </CardBody>
     </Card>
   );
 }
 
-function formatDate(value: string | null) {
-  if (!value) return "not yet";
-  return new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", year: "numeric" }).format(new Date(value));
-}
-
-function completenessEntries(recipe: AdminRecipeSummary): [string, boolean][] {
-  return [
-    ["ingredients", recipe.completeness.ingredients],
-    ["steps", recipe.completeness.steps],
-    ["intro", recipe.completeness.intro],
-    ["timing", recipe.completeness.timing],
-    ["image", recipe.completeness.image],
-    ["category", recipe.completeness.category],
-  ];
-}
-
 function completenessScore(recipe: AdminRecipeSummary) {
-  return completenessEntries(recipe).filter(([, complete]) => complete).length;
+  return gapLabels.length - missingParts(recipe).length;
 }

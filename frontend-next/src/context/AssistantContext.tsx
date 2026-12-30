@@ -12,6 +12,9 @@ export interface ActiveRecipeTarget {
 interface AssistantContextValue {
   open: boolean;
   setOpen: (open: boolean) => void;
+  /** A question a page wants sent, e.g. from a one-tap button. */
+  pendingPrompt: string | null;
+  setPendingPrompt: (prompt: string | null) => void;
   /**
    * Lets the floating Assistant widget know "the user is looking at this
    * recipe" without threading props through every page — a recipe detail
@@ -28,7 +31,11 @@ const AssistantContext = createContext<AssistantContextValue | null>(null);
 export function AssistantProvider({ children }: { children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   const [target, setTarget] = useState<ActiveRecipeTarget | null>(null);
-  const value = useMemo(() => ({ open, setOpen, target, setTarget }), [open, target]);
+  const [pendingPrompt, setPendingPrompt] = useState<string | null>(null);
+  const value = useMemo(
+    () => ({ open, setOpen, target, setTarget, pendingPrompt, setPendingPrompt }),
+    [open, target, pendingPrompt],
+  );
   return <AssistantContext.Provider value={value}>{children}</AssistantContext.Provider>;
 }
 

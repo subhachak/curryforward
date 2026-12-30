@@ -1,14 +1,14 @@
 "use client";
 
-import { Suspense, useMemo } from "react";
+import { Suspense, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { RecipeCard } from "@/components/RecipeCard";
 import { RecipeSearch } from "@/components/RecipeSearch";
 import { PageSpinner } from "@/components/ui/Spinner";
-import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { useAssistant } from "@/context/AssistantContext";
 import { useRecipes } from "@/context/RecipesContext";
+import { isQuick, matchesQuery, popularTopics, QUICK_MINUTES } from "@/lib/recipeSearch";
 
 function FilterChip({
   label,
@@ -22,10 +22,10 @@ function FilterChip({
   return (
     <button
       onClick={onClick}
-      className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
-        active
-          ? "border-brand bg-brand-soft text-brand-hover"
-          : "border-border bg-surface text-muted hover:bg-surface-muted"
+      type="button"
+      aria-pressed={active}
+      className={`min-h-11 rounded-full border px-4 text-sm font-semibold ${
+        active ? "border-brand bg-brand-soft text-brand" : "border-border bg-surface hover:border-brand"
       }`}
     >
       {label}
@@ -47,16 +47,17 @@ function RecipesInner() {
     () => (publishedOnly ? recipes.filter((recipe) => recipe.status !== "draft") : recipes),
     [recipes, publishedOnly],
   );
-  const categories = useMemo(
-    () => [...new Set(visibleRecipes.map((recipe) => recipe.category).filter((value): value is string => Boolean(value)))].sort(),
-    [visibleRecipes],
-  );
-  const tags = useMemo(
-    () => [...new Set(visibleRecipes.flatMap((recipe) => recipe.cuisine_tags))].sort(),
-    [visibleRecipes],
-  );
+  const quick = searchParams.get("quick") === "1";
+  const [showAll, setShowAll] = useState(false);
+  const topics = useMemo(() => {
+    const all = popularTopics(visibleRecipes);
+    const shown = showAll ? all : all.slice(0, 8);
+    // A selected filter stays visible so it can be switched off.
+    return tag && !shown.includes(tag) ? [tag, ...shown] : shown;
+  }, [visibleRecipes, showAll, tag]);
+  const hasMore = popularTopics(visibleRecipes).length > 8;
 
-  function setFilter(key: "category" | "tag", value: string) {
+  function setFilter(key: "tag" | "quick", value: string) {
     const params = new URLSearchParams(searchParams.toString());
     if (value && params.get(key) !== value) {
       params.set(key, value);
@@ -70,48 +71,33 @@ function RecipesInner() {
     return visibleRecipes.filter((r) => {
       if (category && r.category !== category) return false;
       if (tag && !r.cuisine_tags.includes(tag)) return false;
-      if (query) {
-        const haystack = [r.name, r.category ?? "", ...r.cuisine_tags].join(" ").toLowerCase();
-        // Every word must appear, in any order.
-        if (!query.split(/\s+/).every((word) => haystack.includes(word))) return false;
-      }
+      if (quick && !isQuick(r)) return false;
+      if (query && !matchesQuery(r, query)) return false;
       return true;
     });
-  }, [visibleRecipes, query, category, tag]);
+  }, [visibleRecipes, query, category, tag, quick]);
 
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold">All recipes</h1>
-        <p className="text-sm text-muted">Browse by category, cuisine, or search by name.</p>
+        <h1 className="text-3xl">{category || "All recipes"}</h1>
       </div>
 
-      <RecipeSearch key={query} initialQuery={query} className="max-w-xl" />
+      <RecipeSearch key={query} initialQuery={query} className="max-w-2xl" />
 
-      {(categories.length > 0 || tags.length > 0) && (
-        <div className="space-y-2">
-          {categories.length > 0 && (
-            <div className="flex flex-wrap gap-2">
-              <FilterChip label="All categories" active={!category} onClick={() => setFilter("category", "")} />
-              {categories.map((c) => (
-                <FilterChip
-                  key={c}
-                  label={c}
-                  active={category === c}
-                  onClick={() => setFilter("category", c)}
-                />
-              ))}
-            </div>
-          )}
-          {tags.length > 0 && (
-            <div className="flex flex-wrap gap-2">
-              {tags.map((t) => (
-                <FilterChip key={t} label={t} active={tag === t} onClick={() => setFilter("tag", t)} />
-              ))}
-            </div>
-          )}
-        </div>
-      )}
+      <div className="flex flex-wrap items-center gap-2">
+        {visibleRecipes.some(isQuick) && (
+          <FilterChip label={`Under ${QUICK_MINUTES} minutes`} active={quick} onClick={() => setFilter("quick", "1")} />
+        )}
+        {topics.map((t) => (
+          <FilterChip key={t} label={t} active={tag === t} onClick={() => setFilter("tag", t)} />
+        ))}
+        {hasMore && (
+          <button type="button" className="min-h-11 px-2 text-sm font-semibold text-brand" onClick={() => setShowAll(!showAll)}>
+            {showAll ? "Fewer filters" : "More filters"}
+          </button>
+        )}
+      </div>
 
       {loading ? (
         <div className="rounded-md border border-border bg-surface py-14 text-center">
@@ -124,7 +110,7 @@ function RecipesInner() {
         </div>
       ) : filtered.length === 0 ? (
         <div className="rounded-md border border-dashed border-border bg-surface px-4 py-16 text-center text-muted">
-          {query || category || tag ? (
+          {query || category || tag || quick ? (
             <>
               No recipes match your filters.{" "}
               <button className="underline" onClick={() => router.push(publishedOnly ? "/recipes?published=1" : "/recipes")}>
@@ -149,11 +135,10 @@ function RecipesInner() {
         </div>
       ) : (
         <>
-          <div className="flex items-center gap-2 text-xs text-muted">
-            <Badge tone="neutral">{filtered.length}</Badge>
-            recipe{filtered.length === 1 ? "" : "s"}
-          </div>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <p className="text-sm text-muted" aria-live="polite">
+            {filtered.length} recipe{filtered.length === 1 ? "" : "s"}
+          </p>
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {filtered.map((r) => (
               <RecipeCard key={r.recipe_id} recipe={r} />
             ))}

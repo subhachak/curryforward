@@ -5,8 +5,9 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ResearchDocumentPreview } from "@/components/research/ResearchDocumentPreview";
 import { Card, CardBody } from "@/components/ui/Card";
+import { Button } from "@/components/ui/Button";
 import { IconButton } from "@/components/ui/IconButton";
-import { CheckIcon, CopyIcon, RefreshIcon, SendIcon, XIcon } from "@/components/ui/icons";
+import { CheckIcon, RefreshIcon, SendIcon, XIcon } from "@/components/ui/icons";
 import { Textarea } from "@/components/ui/Input";
 import { Badge } from "@/components/ui/Badge";
 import { PageSpinner } from "@/components/ui/Spinner";
@@ -199,34 +200,31 @@ function ResearchWorkspaceInner() {
   const canPublish = Boolean(recipe.name && recipe.components.length && recipe.steps.length);
   const isDraft = recipe.status === "draft";
   const isLinkedEditDraft = isDraft && recipe.source === "revision_draft" && Boolean(recipe.parent_version_id);
-  const hasUnmatchedNutrition = Boolean(recipe.nutrition.unmatched_ingredients?.length);
+  const gaps = recipe.nutrition.nutrition_issues?.length || recipe.nutrition.unmatched_ingredients?.length || 0;
+  // The first two block publishing; the rest are worth fixing first.
   const publishChecks = [
-    { label: "Name", done: Boolean(recipe.name) },
-    { label: "Ingredients", done: recipe.components.length > 0 },
-    { label: "Steps", done: recipe.steps.length > 0 },
-    { label: "Intro", done: Boolean(recipe.intro) },
-    { label: "Timing", done: recipe.prep_time_minutes != null || recipe.cook_time_minutes != null },
-    { label: "Image", done: Boolean(recipe.hero_image_url) },
-    { label: "Nutrition reviewed", done: !hasUnmatchedNutrition },
+    { done: Boolean(recipe.name && recipe.components.length), label: "Title and ingredients", missing: "Add a title and ingredients" },
+    { done: recipe.steps.length > 0, label: "Method", missing: "Add the method" },
+    { done: Boolean(recipe.hero_image_url), label: "Photo", missing: "Add a photo" },
+    { done: Boolean(recipe.intro), label: "Intro", missing: "Write an intro" },
+    { done: Boolean(recipe.category), label: "Category", missing: "Choose a category" },
+    { done: recipe.prep_time_minutes != null || recipe.cook_time_minutes != null, label: "Timing", missing: "Add prep or cook time" },
+    { done: !gaps, label: "Nutrition", missing: `${gaps} ingredient${gaps === 1 ? "" : "s"} to check for nutrition` },
+    ...(recipe.serving_size.amount != null && recipe.serving_size.amount < 10
+      ? [{ done: false, label: "Serving size", missing: "Serving size looks very low" }]
+      : []),
   ];
-  const issues = [
-    !recipe.hero_image_url ? "No hero image" : null,
-    !recipe.intro ? "Intro is missing" : null,
-    recipe.serving_size.amount != null && recipe.serving_size.amount < 10 ? "Serving size looks very low" : null,
-    recipe.nutrition.nutrition_issues?.length ? `${recipe.nutrition.nutrition_issues.length} nutrition item${recipe.nutrition.nutrition_issues.length === 1 ? "" : "s"} need review` : null,
-    hasUnmatchedNutrition ? `${recipe.nutrition.unmatched_ingredients?.length || 0} ingredient${(recipe.nutrition.unmatched_ingredients?.length || 0) === 1 ? "" : "s"} missing from nutrition` : null,
-  ].filter(Boolean) as string[];
   const showReviewRail = isDraft && mode === "edit";
   const previewMode = mode === "review";
-  const shellGridClass = showReviewRail ? "grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]" : "space-y-4";
+  const shellGridClass = showReviewRail ? "grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]" : "space-y-4";
 
   return (
     <div className="space-y-4">
-      <div className="sticky top-16 z-20 rounded-lg border border-border bg-background/95 p-4 shadow-sm backdrop-blur">
+      <div className="rounded-2xl border border-border bg-surface p-4 sm:sticky sm:top-16 sm:z-20">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
             <Link href="/admin" className="text-sm text-muted hover:underline">
-              &larr; Back to Workspace
+              &larr; All recipes
             </Link>
             {isDraft ? (
               <input
@@ -267,7 +265,7 @@ function ResearchWorkspaceInner() {
                     type="button"
                     onClick={() => setMode("edit")}
                     className={`relative z-10 rounded-full px-3 font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-brand/40 ${
-                      !previewMode ? "text-white dark:text-[#211411]" : "text-muted hover:text-foreground"
+                      !previewMode ? "text-white dark:text-brand-contrast" : "text-muted hover:text-foreground"
                     }`}
                     aria-pressed={!previewMode}
                   >
@@ -277,7 +275,7 @@ function ResearchWorkspaceInner() {
                     type="button"
                     onClick={() => setMode("review")}
                     className={`relative z-10 rounded-full px-3 font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-brand/40 ${
-                      previewMode ? "text-white dark:text-[#211411]" : "text-muted hover:text-foreground"
+                      previewMode ? "text-white dark:text-brand-contrast" : "text-muted hover:text-foreground"
                     }`}
                     aria-pressed={previewMode}
                   >
@@ -290,12 +288,9 @@ function ResearchWorkspaceInner() {
                   loading={refreshingNutrition}
                   onClick={handleRefreshNutrition}
                 />
-                <IconButton
-                  label="Publish"
-                  icon={<SendIcon />}
-                  disabled={!canPublish}
-                  onClick={() => setConfirmingPublish(true)}
-                />
+                <Button disabled={!canPublish} onClick={() => setConfirmingPublish(true)}>
+                  Publish
+                </Button>
               </>
             ) : (
               <IconButton label="Back to dashboard" icon={<XIcon />} onClick={() => router.push("/admin")} />
@@ -346,21 +341,15 @@ function ResearchWorkspaceInner() {
               )}
             </div>
             <div className="flex flex-wrap gap-2">
-              <IconButton label="Cancel publish" icon={<XIcon />} onClick={() => setConfirmingPublish(false)} />
+              <Button variant="secondary" onClick={() => setConfirmingPublish(false)}>Cancel</Button>
               {isLinkedEditDraft && (
-                <IconButton
-                  label="Keep both versions"
-                  icon={<CopyIcon />}
-                  loading={publishing}
-                  onClick={() => handlePublish("keep_both")}
-                />
+                <Button variant="secondary" loading={publishing} onClick={() => handlePublish("keep_both")}>
+                  Keep both versions
+                </Button>
               )}
-              <IconButton
-                label={isLinkedEditDraft ? "Replace original" : "Publish recipe"}
-                icon={<CheckIcon />}
-                loading={publishing}
-                onClick={() => handlePublish(isLinkedEditDraft ? "replace_original" : "keep_both")}
-              />
+              <Button loading={publishing} onClick={() => handlePublish(isLinkedEditDraft ? "replace_original" : "keep_both")}>
+                {isLinkedEditDraft ? "Replace original" : "Publish recipe"}
+              </Button>
             </div>
           </CardBody>
         </Card>
@@ -434,61 +423,35 @@ function ResearchWorkspaceInner() {
           </main>
 
           {showReviewRail && (
-            <aside className="space-y-3 xl:sticky xl:top-40 xl:max-h-[calc(100vh-11rem)] xl:overflow-auto">
+            <aside className="lg:sticky lg:top-60 lg:self-start">
               <Card>
                 <CardBody className="space-y-3">
-                  <div>
-                    <div className="font-semibold text-ink">Recipe readiness</div>
-                    <div className="text-xs text-muted">Publish checks, issues, and final actions.</div>
-                  </div>
-                  <div className="space-y-2">
+                  <h2 className="text-xl">Ready to publish?</h2>
+                  <ul className="space-y-2 text-sm">
                     {publishChecks.map((item) => (
-                      <div key={item.label} className="flex items-center justify-between gap-2 rounded-md bg-surface-muted px-3 py-2 text-sm">
-                        <span>{item.label}</span>
-                        <Badge tone={item.done ? "success" : "warning"}>{item.done ? "Ready" : "Needs review"}</Badge>
-                      </div>
+                      <li key={item.label} className="flex items-center gap-2">
+                        <span
+                          aria-hidden
+                          className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
+                            item.done ? "bg-brand text-brand-contrast" : "bg-accent-soft text-foreground"
+                          }`}
+                        >
+                          {item.done ? "✓" : "!"}
+                        </span>
+                        <span className={item.done ? "" : "font-semibold"}>{item.done ? item.label : item.missing}</span>
+                      </li>
                     ))}
-                  </div>
-                </CardBody>
-              </Card>
-
-              <Card>
-                <CardBody className="space-y-3">
-                  <div className="font-semibold text-ink">Issues detected</div>
-                  {issues.length ? (
-                    <ul className="space-y-2 text-sm text-muted">
-                      {issues.map((issue) => (
-                        <li key={issue} className="rounded-md border border-warning/30 bg-warning-soft/40 px-3 py-2">
-                          {issue}
-                        </li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <div className="rounded-md bg-success-soft px-3 py-2 text-sm text-success">No blocking issues detected.</div>
-                  )}
-                  <IconButton
-                    label="Refresh nutrition facts"
-                    icon={<RefreshIcon />}
-                    loading={refreshingNutrition}
-                    onClick={handleRefreshNutrition}
-                  />
-                </CardBody>
-              </Card>
-
-              <Card>
-                <CardBody className="space-y-3">
-                  <div className="font-semibold text-ink">Publish</div>
-                  <div className="text-sm text-muted">
-                    {canPublish ? "Ready when your review is complete." : "Name, ingredients, and steps are required before publishing."}
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    <IconButton label="Preview" icon={<CheckIcon />} onClick={() => setMode("review")} />
-                    <IconButton
-                      label="Publish"
-                      icon={<SendIcon />}
-                      disabled={!canPublish}
-                      onClick={() => setConfirmingPublish(true)}
-                    />
+                  </ul>
+                  <div className="flex flex-col gap-2">
+                    <Button variant="secondary" loading={refreshingNutrition} onClick={handleRefreshNutrition}>
+                      Recalculate nutrition
+                    </Button>
+                    <Button variant="secondary" onClick={() => setMode("review")}>
+                      Preview
+                    </Button>
+                    <Button disabled={!canPublish} onClick={() => setConfirmingPublish(true)}>
+                      Publish
+                    </Button>
                   </div>
                 </CardBody>
               </Card>

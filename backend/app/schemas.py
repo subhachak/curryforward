@@ -151,4 +151,7 @@ class RecipeSummaryResponse(BaseModel):
     first_created_at: str | None = None
     intro: str | None = None
     status: Literal["draft", "published"] | str | None = None
+    total_minutes: int | None = None
+    servings: int | None = None
+    ingredient_names: list[str] = []
     like_count: int = 0

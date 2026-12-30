@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody } from "@/components/ui/Card";
 import { IconButton } from "@/components/ui/IconButton";
-import { CheckIcon, FlameIcon, RestoreIcon, TrashIcon, XIcon } from "@/components/ui/icons";
+import { CheckIcon, RestoreIcon, TrashIcon, XIcon } from "@/components/ui/icons";
 import { useToast } from "@/context/ToastContext";
 import { api, ApiError } from "@/lib/api";
 import type { TrashedRecipeSummary } from "@/lib/types";
@@ -130,7 +130,6 @@ export function TrashPanel({ recipes, onChanged }: TrashPanelProps) {
                 Restore
               </Button>
               <Button size="sm" variant="danger" loading={bulkBusy} onClick={() => setConfirmingBulkPurge(true)}>
-                <FlameIcon className="h-3.5 w-3.5" />
                 Delete forever
               </Button>
             </div>
@@ -182,18 +181,12 @@ export function TrashPanel({ recipes, onChanged }: TrashPanelProps) {
                     </div>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
-                    <IconButton
-                      label="Restore draft"
-                      icon={<RestoreIcon />}
-                      loading={busy}
-                      onClick={() => restore(r)}
-                    />
-                    <IconButton
-                      label="Permanently delete"
-                      icon={<FlameIcon />}
-                      variant="danger"
-                      onClick={() => setConfirmingPurgeId(r.recipe_id)}
-                    />
+                    <Button variant="secondary" loading={busy} onClick={() => restore(r)}>
+                      Restore
+                    </Button>
+                    <Button variant="ghost" className="text-danger" onClick={() => setConfirmingPurgeId(r.recipe_id)}>
+                      Delete forever
+                    </Button>
                   </div>
                 </div>
 

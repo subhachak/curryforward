@@ -65,6 +65,9 @@ export interface RecipeSummary {
   hero_image_url: string | null;
   created_at: string | null;
   first_created_at?: string | null;
+  total_minutes?: number;
+  servings?: number;
+  ingredient_names?: string[];
   intro: string | null;
   // Only present for admin callers.
   status?: "draft" | "published";

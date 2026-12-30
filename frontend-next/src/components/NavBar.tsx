@@ -5,6 +5,7 @@ import { useRef, useState } from "react";
 import { useRecipes } from "@/context/RecipesContext";
 import { useAuth } from "@/context/AuthContext";
 import { AssistantSearchBar } from "@/components/assistant/AssistantSearchBar";
+import { Wordmark } from "@/components/Wordmark";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { PlusIcon } from "@/components/ui/icons";
 
@@ -126,17 +127,10 @@ export function NavBar() {
   const showWorkspace = isAdmin && !loading;
 
   return (
-    <header className="heritage-header sticky top-0 z-40 border-b border-border bg-surface/90 backdrop-blur">
+    <header className="sticky top-0 z-40 border-b border-border bg-surface/90 backdrop-blur">
       <div className="relative mx-auto flex max-w-6xl items-center gap-3 px-4 py-3 sm:gap-5 sm:px-6">
         <Link href="/" className="flex min-h-11 min-w-11 shrink-0 items-center justify-center" aria-label="Curry Forward home">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/brand/cf/logos/symbol-micro-light.svg" alt="Curry Forward" className="brand-logo-light brand-mobile h-10 w-10" />
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/brand/cf/logos/symbol-micro-dark.svg" alt="Curry Forward" className="brand-logo-dark brand-mobile h-10 w-10" />
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/brand/cf/logos/logo-compact-light.svg" alt="Curry Forward" className="brand-logo-light brand-desktop h-11 w-auto" />
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/brand/cf/logos/logo-compact-dark.svg" alt="Curry Forward" className="brand-logo-dark brand-desktop h-11 w-auto" />
+          <Wordmark className="text-lg sm:text-[22px]" />
         </Link>
 
         <nav className="hidden items-center gap-5 sm:flex">
@@ -163,7 +157,7 @@ export function NavBar() {
             href="/admin?tab=research"
             aria-label="New recipe"
             title="New recipe"
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-border bg-surface text-foreground transition-colors hover:bg-surface-muted"
+            className="hidden h-11 w-11 shrink-0 items-center justify-center rounded-full border border-border bg-surface text-foreground transition-colors hover:bg-surface-muted sm:flex"
           >
             <PlusIcon className="h-4 w-4" />
           </Link>

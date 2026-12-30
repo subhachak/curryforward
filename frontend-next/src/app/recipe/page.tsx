@@ -19,12 +19,13 @@ import { useAuth } from "@/context/AuthContext";
 import { useAssistant } from "@/context/AssistantContext";
 import { useToast } from "@/context/ToastContext";
 import { api, ApiError } from "@/lib/api";
+import { estimatedRecipeYieldGrams, nutritionServingGrams } from "@/lib/recipeNutrition";
 import type { RecipeDetail } from "@/lib/types";
 
 function RecipeDetailInner() {
   const { isAdmin } = useAuth();
   const { push } = useToast();
-  const { setOpen, setTarget } = useAssistant();
+  const { setOpen, setTarget, setPendingPrompt } = useAssistant();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const pathSlug = pathname && pathname !== "/recipe" && pathname !== "/recipe/" ? pathname.replace(/^\/+|\/+$/g, "") : null;
@@ -36,6 +37,7 @@ function RecipeDetailInner() {
   const [loading, setLoading] = useState(true);
   const [resettingIngredients, setResettingIngredients] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [cooking, setCooking] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -135,55 +137,40 @@ function RecipeDetailInner() {
   const totalMinutes = (recipe.prep_time_minutes ?? 0) + (recipe.cook_time_minutes ?? 0);
   const region = recipe.cuisine_tags[0] ?? recipe.category ?? "Recipe";
   const servingCount = formatServingCount(recipe);
+  const facts = [
+    totalMinutes > 0 && formatDuration(totalMinutes),
+    servingCount && `Serves ${servingCount.replace(/ servings?$/, "")}`,
+    recipe.category,
+    recipe.cuisine_tags[0],
+  ].filter(Boolean);
 
   return (
-    <div className="space-y-6 text-[#2E1B14]">
+    <div className="space-y-8">
       <RecipeSeo recipe={recipe} />
-      <Link href="/recipes" className="text-sm font-medium text-[#5A4038] hover:text-[#FF6B00]">
-        &larr; Back to recipes
+      <Link href="/recipes?published=1" className="inline-flex min-h-11 items-center text-sm font-semibold text-brand hover:underline">
+        &larr; All recipes
       </Link>
 
-      <section className="grid gap-5 overflow-hidden rounded-md border border-[#FFD2AE] bg-[#FFF1E6] p-5 shadow-sm lg:grid-cols-[minmax(0,1fr)_360px] lg:items-stretch">
+      <header className={`grid gap-6 lg:items-center ${recipe.hero_image_url ? "lg:grid-cols-2" : ""}`}>
         <div className="space-y-4">
-          <div className="flex flex-wrap items-center gap-2 text-sm text-[#5A4038]">
-            <Link href="/recipes" className="hover:text-[#FF6B00]">Recipes</Link>
-            <span>/</span>
-            {recipe.category && <span>{recipe.category}</span>}
-            <span>/</span>
-            <span className="font-medium text-[#2E1B14]">{recipe.name}</span>
-          </div>
-          <h1 className="max-w-3xl text-4xl font-bold leading-tight text-[#2E1B14] sm:text-5xl">{recipe.name}</h1>
-          {recipe.intro && <p className="max-w-2xl text-lg text-[#5A4038]">{recipe.intro}</p>}
+          <h1 className="text-4xl leading-tight sm:text-5xl">{recipe.name}</h1>
+          {recipe.intro && <p className="line-clamp-2 max-w-xl text-lg text-muted">{recipe.intro}</p>}
           <div className="flex flex-wrap gap-2">
-            {recipe.category && <span className="rounded-full bg-[#F7DDED] px-3 py-1 text-sm font-semibold text-[#5A2145]">{recipe.category}</span>}
-            {servingCount && (
-              <span className="rounded-full bg-[#DFF3E6] px-3 py-1 text-sm font-semibold text-[#2E9B57]">
-                Serves {servingCount}
+            {facts.map((fact) => (
+              <span key={String(fact)} className="rounded-full border border-border bg-surface px-3 py-1.5 text-sm font-semibold">
+                {fact}
               </span>
-            )}
-            {totalMinutes > 0 && (
-              <span className="rounded-full bg-[#FFF0C1] px-3 py-1 text-sm font-semibold text-[#7A5200]">
-                {formatDuration(totalMinutes)}
-              </span>
-            )}
+            ))}
             {isAdmin && recipe.status === "draft" && <Badge tone="warning">Draft - not published</Badge>}
           </div>
-          <div className="flex flex-wrap items-center gap-2 pt-2">
-            <Button
-              className="bg-[#FF6B00] text-white shadow-[0_8px_18px_rgba(255,107,0,0.22)] hover:bg-[#E6462D]"
-              onClick={() => setOpen(true)}
-            >
-              <SparklesIcon className="h-5 w-5" />
-              Ask CurryForward
-            </Button>
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            <Button onClick={() => setCooking(true)} disabled={recipe.steps.length === 0}>Start cooking</Button>
             <LikeButton key={recipe.recipe_id} recipeId={recipe.recipe_id} likeCount={recipe.like_count} />
-            <Button variant="secondary" onClick={() => setOpen(true)}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/brand/cf/icons/ui/version.svg" alt="" className="h-5 w-5" />
-              Copy as new version
-            </Button>
             {(recipe.status === "published" || isAdmin) && (
-              <IconButton label="Download recipe" icon={<DownloadIcon />} onClick={handleDownload} />
+              <Button variant="secondary" onClick={handleDownload}>
+                <DownloadIcon className="h-4 w-4" />
+                Download
+              </Button>
             )}
             {isAdmin && (
               <IconButton
@@ -195,61 +182,126 @@ function RecipeDetailInner() {
             )}
           </div>
         </div>
-        <div className="relative flex min-h-72 items-center justify-center overflow-hidden rounded-md border border-[#FFD2AE] bg-[#FFF8F1]">
-          {recipe.hero_image_url ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={recipe.hero_image_url} alt="" className="food-image h-full min-h-72 w-full object-cover" />
-          ) : (
-            <>
-              <div className="absolute left-6 top-8 h-20 w-20 rounded-full border-8 border-[#FFB000]" aria-hidden />
-              <div className="absolute bottom-8 right-8 h-16 w-16 rounded-full border-8 border-[#2E9B57]" aria-hidden />
-              <div className="absolute right-14 top-12 h-12 w-12 rounded-full bg-[#FFE0DA]" aria-hidden />
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/brand/cf/logos/symbol-light.svg" alt="" className="theme-asset relative z-10 h-36 w-auto" />
-            </>
-          )}
-        </div>
-      </section>
+        {recipe.hero_image_url && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={recipe.hero_image_url} alt={recipe.name} className="order-first aspect-[16/10] w-full rounded-[20px] object-cover lg:order-none" />
+        )}
+      </header>
 
-      <ModifyRecipePanel onAsk={() => setOpen(true)} />
-
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <div className="space-y-6">
-          <RecipeContent recipe={recipe} />
-
-          <RecipeFeedbackPanel recipeId={recipe.recipe_id} />
-        </div>
-
-        <aside className="lg:sticky lg:top-24 lg:self-start">
-          <div className="space-y-4">
-            <NutritionCard recipe={recipe} />
-            <Card className="border-[#E5C5E0] bg-[#FFF8F1]">
-              <CardBody>
-                <div className="font-semibold text-[#5A2145]">Version & details</div>
-                <dl className="mt-3 space-y-2 text-sm">
-                  <MetaRow label="Region" value={region} />
-                  <MetaRow label="First published" value={formatDate(metadata?.first_published_at)} />
-                  <MetaRow label="Last updated" value={formatDate(metadata?.last_updated_at ?? recipe.updated_at)} />
-                  <MetaRow label="Versions" value={metadata?.version_count?.toString() ?? "1"} />
-                  <MetaRow
-                    label="Rating"
-                    value={
-                      feedback?.average_rating
-                        ? `${feedback.average_rating.toFixed(1)} (${feedback.rating_count})`
-                        : "Not rated"
-                    }
-                  />
-                </dl>
-                <div className="mt-4 rounded-md bg-[#F7DDED] px-3 py-2 text-xs text-[#5A2145]">
-                  Nutrition and metadata are tied to this recipe version.
-                </div>
-              </CardBody>
-            </Card>
-            {isAdmin && <VersionHistory versions={history} />}
-          </div>
-        </aside>
-      </div>
+      <RecipeContent
+        recipe={recipe}
+        cooking={cooking}
+        onCookingChange={setCooking}
+        onAsk={(prompt) => (prompt ? setPendingPrompt(prompt) : setOpen(true))}
+        aside={<AskBox isAdmin={isAdmin} onAsk={setPendingPrompt} />}
+      >
+        <NutritionSummary recipe={recipe} />
+        <RecipeFeedbackPanel recipeId={recipe.recipe_id} />
+        {isAdmin && (
+          <Card>
+            <CardBody>
+              <div className="font-semibold">Version and details</div>
+              <dl className="mt-3 space-y-2 text-sm">
+                <MetaRow label="Region" value={region} />
+                <MetaRow label="First published" value={formatDate(metadata?.first_published_at)} />
+                <MetaRow label="Last updated" value={formatDate(metadata?.last_updated_at ?? recipe.updated_at)} />
+                <MetaRow label="Versions" value={metadata?.version_count?.toString() ?? "1"} />
+                <MetaRow
+                  label="Rating"
+                  value={feedback?.average_rating ? `${feedback.average_rating.toFixed(1)} (${feedback.rating_count})` : "Not rated"}
+                />
+              </dl>
+            </CardBody>
+          </Card>
+        )}
+        {isAdmin && <VersionHistory versions={history} />}
+      </RecipeContent>
     </div>
+  );
+}
+
+function AskBox({ isAdmin, onAsk }: { isAdmin: boolean; onAsk: (prompt: string) => void }) {
+  const [question, setQuestion] = useState("");
+  // Admins get a proposed change; visitors can only ask questions, so theirs are phrased as one.
+  const prompts = [
+    ["Make it dairy-free", "How can I make this dairy-free?"],
+    ["Make it spicier", "How can I make this spicier?"],
+    ["Reduce calories", "How can I reduce the calories?"],
+  ];
+  return (
+    <section className="space-y-3 rounded-2xl border border-accent bg-accent-soft p-4">
+      <h2 className="flex items-center gap-2 text-xl">
+        <SparklesIcon className="h-5 w-5" />
+        Ask about this dish
+      </h2>
+      <form
+        className="flex gap-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!question.trim()) return;
+          onAsk(question.trim());
+          setQuestion("");
+        }}
+      >
+        <input
+          value={question}
+          onChange={(event) => setQuestion(event.target.value)}
+          aria-label="Your question"
+          placeholder="Can I skip the nuts?"
+          className="min-h-11 min-w-0 flex-1 rounded-xl border border-border bg-surface px-3 placeholder:text-muted"
+        />
+        <Button type="submit" variant="accent">Ask</Button>
+      </form>
+      <div className="flex flex-wrap gap-2">
+        {prompts.map(([label, ask]) => (
+          <button
+            key={label}
+            type="button"
+            onClick={() => onAsk(isAdmin ? label : ask)}
+            className="min-h-11 rounded-full border border-border bg-surface px-3 text-sm font-semibold hover:border-brand"
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function NutritionSummary({ recipe }: { recipe: RecipeDetail }) {
+  const { nutrition } = recipe;
+  if (!nutrition?.calories) return null;
+  const total = estimatedRecipeYieldGrams(recipe);
+  const factor = total ? nutritionServingGrams(recipe) / total : 1;
+  const figures: [string, number | undefined, string][] = [
+    ["calories", nutrition.calories, ""],
+    ["protein", nutrition.protein_g, " g"],
+    ["fat", nutrition.fat_g, " g"],
+    ["carbs", nutrition.carbs_g, " g"],
+  ];
+  return (
+    <Card>
+      <CardBody className="space-y-3">
+        <h2 className="text-xl">Per serving of {nutritionServingGrams(recipe)} g</h2>
+        <div className="grid grid-cols-4 gap-2">
+          {figures.map(([label, value, unit]) => (
+            <div key={label}>
+              <div className="font-[family-name:var(--cf-font-display)] text-2xl font-bold">
+                {Math.round((value ?? 0) * factor)}
+                {unit}
+              </div>
+              <div className="text-sm text-muted">{label}</div>
+            </div>
+          ))}
+        </div>
+        <details>
+          <summary className="min-h-11 cursor-pointer py-2 text-sm font-semibold text-brand">Full nutrition label</summary>
+          <div className="max-w-sm">
+            <NutritionCard recipe={recipe} />
+          </div>
+        </details>
+      </CardBody>
+    </Card>
   );
 }
 
@@ -283,40 +335,6 @@ function RecipeLoadingState() {
         </div>
       </div>
     </div>
-  );
-}
-
-function ModifyRecipePanel({ onAsk }: { onAsk: () => void }) {
-  const prompts = ["Make it dairy-free", "Make it spicier", "Reduce calories", "Scale to 6 servings", "Make it vegetarian", "Use chicken thighs"];
-  return (
-    <section className="rounded-md border border-[#E5C5E0] bg-[#F7DDED] p-4 sm:p-5">
-      <div className="grid gap-4 lg:grid-cols-[220px_1fr_auto] lg:items-center">
-        <div>
-          <div className="text-lg font-bold text-[#5A2145]">Modify this recipe</div>
-          <p className="mt-1 text-sm text-[#6B3A5A]">Ask CurryForward to adapt this dish.</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {prompts.map((prompt, index) => {
-            const colors = [
-              "bg-[#DFF3E6] text-[#2E9B57]",
-              "bg-[#FFE0DA] text-[#E6462D]",
-              "bg-[#FFF0C1] text-[#7A5200]",
-              "bg-[#FFE7D1] text-[#B84600]",
-              "bg-[#DFF3E6] text-[#2E9B57]",
-              "bg-[#FFF8F1] text-[#5A2145]",
-            ];
-            return (
-              <button key={prompt} type="button" onClick={onAsk} className={`rounded-full px-3 py-1.5 text-sm font-semibold ${colors[index]}`}>
-                {prompt}
-              </button>
-            );
-          })}
-        </div>
-        <Button className="bg-[#5A2145] text-white hover:bg-[#E6462D]" onClick={onAsk}>
-          Ask CurryForward
-        </Button>
-      </div>
-    </section>
   );
 }
 

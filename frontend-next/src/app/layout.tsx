@@ -6,6 +6,7 @@ import { ToastProvider } from "@/context/ToastContext";
 import { RecipesProvider } from "@/context/RecipesContext";
 import { AssistantProvider } from "@/context/AssistantContext";
 import { NavBar } from "@/components/NavBar";
+import { Wordmark } from "@/components/Wordmark";
 import { AuthFooterControl } from "@/components/AuthFooterControl";
 import { PageViewTracker } from "@/components/PageViewTracker";
 
@@ -40,8 +41,8 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#FAF7F1" },
-    { media: "(prefers-color-scheme: dark)", color: "#211411" },
+    { media: "(prefers-color-scheme: light)", color: "#F7F8F4" },
+    { media: "(prefers-color-scheme: dark)", color: "#101713" },
   ],
 };
 
@@ -69,13 +70,10 @@ export default function RootLayout({
                 <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6">
                   {children}
                 </main>
-                <footer className="heritage-footer relative border-t border-border bg-surface px-4 py-10 sm:px-6">
+                <footer className="border-t border-border bg-surface px-4 py-10 sm:px-6">
                   <div className="mx-auto grid max-w-[1280px] gap-8 sm:grid-cols-[1fr_auto] sm:items-end">
                     <div>
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src="/brand/cf/logos/logo-primary-light.svg" alt="Curry Forward" className="footer-logo-light h-12 w-auto" />
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src="/brand/cf/logos/logo-primary-dark.svg" alt="Curry Forward" className="footer-logo-dark hidden h-12 w-auto" />
+                      <Wordmark className="text-2xl" />
                       <p className="mt-4 text-sm text-muted">Recipes with roots, adapted for today.</p>
                     </div>
                     <div className="flex flex-wrap items-center gap-x-5 gap-y-3 text-sm text-muted">
