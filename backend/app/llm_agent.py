@@ -37,6 +37,8 @@ try:
 except ImportError:
     OpenAI = None
 
+from .services.llm_settings import current_model
+
 MODEL = os.environ.get("ANTHROPIC_MODEL", "claude-sonnet-5")
 CUSTOMIZE_TIMEOUT_SECONDS = float(os.environ.get("CUSTOMIZE_TIMEOUT_SECONDS", "20"))
 CUSTOMIZE_MAX_ATTEMPTS = int(os.environ.get("CUSTOMIZE_MAX_ATTEMPTS", "1"))
@@ -510,7 +512,7 @@ def run_web_search(query: str) -> str:
             "OPENAI_API_KEY not set. Add it to backend/.env to enable native web search."
         )
     client = OpenAI(api_key=os.environ.get("OPENAI_API_KEY"))
-    model = os.environ.get("OPENAI_WEB_SEARCH_MODEL", "gpt-5-mini")
+    model = current_model(os.environ.get("OPENAI_WEB_SEARCH_MODEL", "gpt-6.1-terra"))
     response = client.responses.create(
         model=model,
         tools=[{"type": "web_search"}],

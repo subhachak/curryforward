@@ -57,7 +57,7 @@ Backend configuration lives in `backend/.env`:
 | `OPENAI_API_KEY` | recommended | Enables the GPT defaults for moderation, research, import, rewrite, and assistant tasks through LiteLLM |
 | `GEMINI_API_KEY` / `GROQ_API_KEY` | optional | Enables those models as alternate choices in Workspace → Models through LiteLLM |
 | `DEFAULT_MODEL` | optional | Legacy fallback LiteLLM model string; task-specific defaults are managed in Workspace → Models |
-| `OPENAI_WEB_SEARCH_MODEL` | optional | Overrides the OpenAI model used for native web search, defaults to `gpt-5-mini` |
+| `OPENAI_WEB_SEARCH_MODEL` | optional | Overrides the OpenAI model used for native web search, defaults to `gpt-6.1-terra` |
 | `CORS_ORIGINS` | optional | Comma-separated allowed frontend origins for cookie auth |
 | `DATABASE_URL` | optional | SQLite database URL; use `sqlite:////data/curryforward.db` with a persistent Railway Volume |
 | `UPLOADS_DIR` | optional | Uploaded-image directory; use `/data/uploads` with a persistent Railway Volume |
@@ -99,8 +99,8 @@ ADMIN_TOKEN=...
 SESSION_SECRET=...
 ANTHROPIC_API_KEY=...
 OPENAI_API_KEY=...
-OPENAI_WEB_SEARCH_MODEL=gpt-5-mini
-DEFAULT_MODEL=openai/gpt-5-mini
+OPENAI_WEB_SEARCH_MODEL=gpt-6.1-terra
+DEFAULT_MODEL=openai/gpt-6.1-terra
 ```
 
 Optional model-provider variables such as `GEMINI_API_KEY` and `GROQ_API_KEY`

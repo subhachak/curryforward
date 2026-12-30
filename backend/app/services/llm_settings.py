@@ -8,52 +8,52 @@ from ..models import LLMSetting
 TASK_DEFAULTS = {
     "feedback_moderation": {
         "label": "Feedback moderation",
-        "default_model": "openai/gpt-5-nano",
+        "default_model": "openai/gpt-6-luna",
         "description": "Cheap, fast classification for ratings, reviews, and comments.",
     },
     "dish_name_extraction": {
         "label": "Dish name extraction",
-        "default_model": "openai/gpt-5-nano",
+        "default_model": "openai/gpt-6-luna",
         "description": "Tiny extraction call when starting a research draft.",
     },
     "recipe_context_chat": {
         "label": "Public recipe Q&A",
-        "default_model": "openai/gpt-5-nano",
+        "default_model": "openai/gpt-6-luna",
         "description": "Low-cost, strictly recipe-contextual answers for public guests.",
     },
     "research_plan": {
         "label": "Auto-research planning",
-        "default_model": "openai/gpt-5-nano",
+        "default_model": "openai/gpt-6-luna",
         "description": "Proposes search queries before auto-research runs.",
     },
     "auto_research_crew": {
         "label": "Auto-research crew",
-        "default_model": "openai/gpt-5-mini",
+        "default_model": "openai/gpt-6.1-terra",
         "description": "Parallel history, ingredients, steps, tips, and merge agents.",
     },
     "section_refine": {
         "label": "Section refinement",
-        "default_model": "openai/gpt-5-mini",
+        "default_model": "openai/gpt-6.1-terra",
         "description": "Focused rewrites for recipe sections.",
     },
     "copy_rewrite": {
         "label": "Field copy rewrite",
-        "default_model": "openai/gpt-5-nano",
+        "default_model": "openai/gpt-6-luna",
         "description": "Cheap admin-only rewrites for individual editable text fields.",
     },
     "admin_assistant": {
         "label": "Admin edit assistant",
-        "default_model": "openai/gpt-5-nano",
+        "default_model": "openai/gpt-6-luna",
         "description": "Fast admin-only Q&A for edit-page conversions, technique checks, and draft review.",
     },
     "recipe_import": {
         "label": "Recipe CSV import",
-        "default_model": "openai/gpt-5-mini",
+        "default_model": "openai/gpt-6.1-terra",
         "description": "Maps messy spreadsheet rows into draft recipe fields for admin review.",
     },
     "recipe_wide_edit": {
         "label": "Recipe-wide edit",
-        "default_model": "openai/gpt-5-mini",
+        "default_model": "openai/gpt-6.1-terra",
         "description": "Applies broad admin instructions across ingredients, steps, copy, equipment, and metadata.",
     },
     "recipe_customize": {
@@ -98,22 +98,22 @@ MODEL_CATALOG = [
         "provider_env_vars": ["GEMINI_API_KEY", "GOOGLE_API_KEY"],
     },
     {
-        "id": "openai/gpt-5-nano",
-        "label": "GPT-5 nano (OpenAI, cheapest)",
+        "id": "openai/gpt-6-luna",
+        "label": "GPT-6 Luna (OpenAI, cheapest)",
         "provider": "OpenAI",
         "provider_env_var": "OPENAI_API_KEY",
         "provider_env_vars": ["OPENAI_API_KEY"],
     },
     {
-        "id": "openai/gpt-5-mini",
-        "label": "GPT-5 mini (OpenAI, balanced)",
+        "id": "openai/gpt-6.1-terra",
+        "label": "GPT-6.1 Terra (OpenAI, balanced)",
         "provider": "OpenAI",
         "provider_env_var": "OPENAI_API_KEY",
         "provider_env_vars": ["OPENAI_API_KEY"],
     },
     {
-        "id": "openai/gpt-5",
-        "label": "GPT-5 (OpenAI, high quality)",
+        "id": "openai/gpt-6.2-sol",
+        "label": "GPT-6.2 Sol (OpenAI, high quality)",
         "provider": "OpenAI",
         "provider_env_var": "OPENAI_API_KEY",
         "provider_env_vars": ["OPENAI_API_KEY"],
@@ -140,6 +140,21 @@ MODEL_CATALOG = [
         "provider_env_vars": ["ANTHROPIC_API_KEY"],
     },
 ]
+
+
+# Models OpenAI shut down on 2026-12-11, mapped to its recommended replacements.
+# Saved admin overrides and env vars can still name them.
+RETIRED_MODELS = {
+    "gpt-5": "gpt-6.2-sol",
+    "gpt-5-mini": "gpt-6.1-terra",
+    "gpt-5-nano": "gpt-6-luna",
+}
+
+
+def current_model(model: str) -> str:
+    prefix = "openai/" if model.startswith("openai/") else ""
+    name = model.removeprefix(prefix)
+    return prefix + RETIRED_MODELS.get(name, name)
 
 
 def model_provider_keys(model: str) -> list[str]:
@@ -173,7 +188,9 @@ def get_llm_settings(db: Session) -> list[dict]:
         {
             "key": key,
             **meta,
-            "model": overrides.get(key) or os.environ.get(f"LLM_MODEL_{key.upper()}") or meta["default_model"],
+            "model": current_model(
+                overrides.get(key) or os.environ.get(f"LLM_MODEL_{key.upper()}") or meta["default_model"]
+            ),
         }
         for key, meta in TASK_DEFAULTS.items()
     ]
@@ -197,7 +214,7 @@ def set_llm_setting(db: Session, key: str, model: str) -> dict:
 
 def resolve_task_model(task: str, db: Session | None = None, explicit_model: str | None = None) -> str:
     if explicit_model:
-        return explicit_model
+        return current_model(explicit_model)
     model = None
     if db is not None:
         row = db.query(LLMSetting).filter(LLMSetting.key == task).first()
@@ -205,7 +222,8 @@ def resolve_task_model(task: str, db: Session | None = None, explicit_model: str
             model = row.model
     if task in TASK_DEFAULTS:
         model = model or os.environ.get(f"LLM_MODEL_{task.upper()}") or TASK_DEFAULTS[task]["default_model"]
-    model = model or os.environ.get("DEFAULT_MODEL", "openai/gpt-5-mini")
+    model = model or os.environ.get("DEFAULT_MODEL", "openai/gpt-6.1-terra")
+    model = current_model(model)
     if is_model_available(model):
         return model
 

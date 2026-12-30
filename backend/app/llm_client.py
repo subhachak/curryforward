@@ -52,4 +52,11 @@ def litellm_completion(**kwargs):
     monkeypatch instead of ever hitting a real provider."""
     if litellm is None:
         raise RuntimeError("litellm is not installed — check backend/requirements.txt")
+    if kwargs.get("model", "").removeprefix("openai/").startswith("gpt-6"):
+        # LiteLLM doesn't adapt these params for GPT-6 yet, and the API rejects them.
+        kwargs.pop("temperature", None)
+        if "max_tokens" in kwargs:
+            kwargs["max_completion_tokens"] = kwargs.pop("max_tokens")
+        if "reasoning_effort" in kwargs:
+            kwargs["allowed_openai_params"] = ["reasoning_effort"]  # else drop_params removes it
     return litellm.completion(**kwargs)
