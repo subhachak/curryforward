@@ -25,6 +25,10 @@ export default function HomePage() {
   const published = useMemo(() => recipes.filter((recipe) => recipe.status !== "draft"), [recipes]);
   const featured = published.find((recipe) => recipe.hero_image_url) || published[0] || null;
   const popular = published.slice(0, 4);
+  const latest = useMemo(
+    () => [...published].sort((a, b) => (b.first_created_at ?? "").localeCompare(a.first_created_at ?? "")).slice(0, 4),
+    [published],
+  );
 
   function subscribe(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -57,6 +61,15 @@ export default function HomePage() {
           )}
         </div>
       </section>
+
+      {latest.length > 0 && (
+        <section className="mx-auto max-w-[1280px] px-4 py-12 sm:px-8">
+          <SectionHeading eyebrow="Just added" title="Latest recipes." action="View all recipes" href="/recipes?published=1" />
+          <div className="mt-7 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            {latest.map((recipe) => <RecipeTile key={recipe.recipe_id} recipe={recipe} />)}
+          </div>
+        </section>
+      )}
 
       <section className="mx-auto max-w-[1280px] px-4 py-12 sm:px-8">
         <SectionHeading eyebrow="Explore" title="Find your way into the kitchen." action="View all recipes" href="/recipes?published=1" />

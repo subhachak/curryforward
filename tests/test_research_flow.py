@@ -461,3 +461,10 @@ def test_list_drafts_excludes_published():
     ids = [d["recipe_id"] for d in drafts]
     assert draft_a["recipe_id"] in ids
     assert draft_b["recipe_id"] not in ids
+
+
+def test_suggested_grams_rounding():
+    from app.routers.research import _round_grams
+
+    values = (0.1, 0.7, 2.3, 9.8, 12.4, 12.5, 153)
+    assert [_round_grams(v) for v in values] == [0.5, 0.5, 2.5, 10, 10, 15, 155]

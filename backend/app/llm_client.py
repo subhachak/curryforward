@@ -59,4 +59,6 @@ def litellm_completion(**kwargs):
             kwargs["max_completion_tokens"] = kwargs.pop("max_tokens")
         if "reasoning_effort" in kwargs:
             kwargs["allowed_openai_params"] = ["reasoning_effort"]  # else drop_params removes it
+    if kwargs.get("model", "").startswith("anthropic/") and "reasoning_effort" in kwargs:
+        kwargs.pop("temperature", None)  # rejected once thinking is on
     return litellm.completion(**kwargs)

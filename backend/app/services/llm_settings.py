@@ -133,8 +133,8 @@ MODEL_CATALOG = [
         "provider_env_vars": ["ANTHROPIC_API_KEY"],
     },
     {
-        "id": "anthropic/claude-sonnet-4-5-20250929",
-        "label": "Claude Sonnet 4.5 (Anthropic)",
+        "id": "anthropic/claude-sonnet-5-6",
+        "label": "Claude Sonnet 5.6 (Anthropic, newest Sonnet)",
         "provider": "Anthropic",
         "provider_env_var": "ANTHROPIC_API_KEY",
         "provider_env_vars": ["ANTHROPIC_API_KEY"],
@@ -142,19 +142,20 @@ MODEL_CATALOG = [
 ]
 
 
-# Models OpenAI shut down on 2026-12-11, mapped to its recommended replacements.
+# Retired models, mapped to the provider's recommended replacements.
 # Saved admin overrides and env vars can still name them.
 RETIRED_MODELS = {
     "gpt-5": "gpt-6.2-sol",
     "gpt-5-mini": "gpt-6.1-terra",
     "gpt-5-nano": "gpt-6-luna",
+    "claude-sonnet-4-5": "claude-sonnet-5-6",
+    "claude-sonnet-4-5-20250929": "claude-sonnet-5-6",
 }
 
 
 def current_model(model: str) -> str:
-    prefix = "openai/" if model.startswith("openai/") else ""
-    name = model.removeprefix(prefix)
-    return prefix + RETIRED_MODELS.get(name, name)
+    provider, slash, name = model.rpartition("/")
+    return provider + slash + RETIRED_MODELS.get(name, name)
 
 
 def model_provider_keys(model: str) -> list[str]:

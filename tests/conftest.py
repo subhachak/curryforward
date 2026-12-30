@@ -8,6 +8,10 @@ def pytest_configure():
     # tests monkeypatch the actual LLM calls. Keep CI/local test runs independent
     # of a developer's real .env.
     import os
+    import tempfile
+
+    # Never write test records into a developer's real database.
+    os.environ["DATABASE_URL"] = f"sqlite:///{tempfile.mkdtemp()}/test.db"
 
     os.environ.setdefault("ANTHROPIC_API_KEY", "test-anthropic-key")
     os.environ.pop("USDA_FDC_API_KEY", None)

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ChangeEvent, DragEvent, ReactNode } from "react";
 import { Card, CardBody } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
@@ -449,6 +449,12 @@ export function ResearchDocumentPreview({
   const [components, setComponents] = useState<ComponentRow[]>(() => toComponentRows(recipe));
   const [steps, setSteps] = useState<StepRow[]>(() => toStepRows(recipe));
   const [dragging, setDragging] = useState<DragState>(null);
+  const [suggesting, setSuggesting] = useState<string | null>(null);
+  // Latest rows, for code that resumes after an await.
+  const componentsRef = useRef(components);
+  useEffect(() => {
+    componentsRef.current = components;
+  }, [components]);
   const [heroImageUrl, setHeroImageUrl] = useState(recipe.hero_image_url);
   const [uploadingHero, setUploadingHero] = useState(false);
   const [uploadingStep, setUploadingStep] = useState<number | null>(null);
@@ -603,6 +609,45 @@ export function ResearchDocumentPreview({
       base_servings_amount: estimateYieldGramsFromRows(rows),
       base_servings_unit: "g",
       serving_size_unit: "g",
+    });
+  }
+  async function requestGrams(key: string, ingredientName: string | null) {
+    setSuggesting(key);
+    try {
+      const { grams } = await api.suggestGrams(recipe.recipe_id, {
+        ingredient_name: ingredientName,
+        components: buildComponentsPatch(components),
+      });
+      return String(grams);
+    } catch (error) {
+      push(error instanceof ApiError ? error.message : "Couldn't suggest grams", "error");
+      return null;
+    } finally {
+      setSuggesting(null);
+    }
+  }
+  async function suggestIngredientGrams(ci: number, ii: number) {
+    const name = components[ci].ingredients[ii].name.trim();
+    const amount = await requestGrams(`${ci}-${ii}`, name);
+    if (amount == null) return;
+    const rows = componentsRef.current;
+    // Skip if the row was moved, renamed or removed while we were waiting.
+    if (rows[ci]?.ingredients[ii]?.name.trim() !== name) return;
+    const next = rows.map((c, i) =>
+      i === ci ? { ...c, ingredients: c.ingredients.map((ing, j) => (j === ii ? { ...ing, amount } : ing)) } : c
+    );
+    setComponents(next);
+    commitComponents(next);
+  }
+  async function suggestServingGrams() {
+    const amount = await requestGrams("serving", null);
+    if (amount == null) return;
+    setServingSizeAmount(amount);
+    onCommit({
+      serving_size_amount: Number(amount),
+      serving_size_unit: "g",
+      base_servings_amount: estimateYieldGramsFromRows(componentsRef.current),
+      base_servings_unit: "g",
     });
   }
   function addComponent() {
@@ -796,20 +841,29 @@ export function ResearchDocumentPreview({
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label className="mb-1 block text-sm font-medium">Nutrition serving grams</label>
-              <Input
-                type="number"
-                value={servingSizeAmount}
-                onChange={(e) => setServingSizeAmount(e.target.value)}
-                onBlur={() =>
-                  onCommit({
-                    serving_size_amount: servingSizeAmount.trim() ? Number(servingSizeAmount) : null,
-                    serving_size_unit: "g",
-                    base_servings_amount: estimateYieldGramsFromRows(components),
-                    base_servings_unit: "g",
-                  })
-                }
-                placeholder="100"
-              />
+              <div className="flex items-center gap-2">
+                <Input
+                  type="number"
+                  value={servingSizeAmount}
+                  onChange={(e) => setServingSizeAmount(e.target.value)}
+                  onBlur={() =>
+                    onCommit({
+                      serving_size_amount: servingSizeAmount.trim() ? Number(servingSizeAmount) : null,
+                      serving_size_unit: "g",
+                      base_servings_amount: estimateYieldGramsFromRows(components),
+                      base_servings_unit: "g",
+                    })
+                  }
+                  placeholder="100"
+                />
+                <IconButton
+                  label="Suggest serving grams with AI"
+                  icon={<SparklesIcon />}
+                  loading={suggesting === "serving"}
+                  disabled={suggesting !== null}
+                  onClick={() => void suggestServingGrams()}
+                />
+              </div>
             </div>
             <div>
               <label className="mb-1 block text-sm font-medium">Total servings</label>
@@ -971,6 +1025,13 @@ export function ResearchDocumentPreview({
                           inputMode="decimal"
                         />
                       </div>
+                      <IconButton
+                        label={`Suggest grams for ${ing.name || "ingredient"} with AI`}
+                        icon={<SparklesIcon />}
+                        loading={suggesting === `${ci}-${ii}`}
+                        disabled={!ing.name.trim() || suggesting !== null}
+                        onClick={() => void suggestIngredientGrams(ci, ii)}
+                      />
                       <div className="w-20 shrink-0">
                         <select
                           value={ing.displayUnit}

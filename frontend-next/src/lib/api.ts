@@ -156,6 +156,11 @@ export const api = {
       method: "POST",
       body: JSON.stringify(body),
     }),
+  suggestGrams: (recipeId: string, body: { ingredient_name: string | null; components: unknown[] }) =>
+    apiFetch<{ grams: number }>(`/recipes/research/${recipeId}/suggest-grams`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
   rewriteAdminCopy: (body: { field_label: string; text: string; instruction?: string; recipe_context?: string }) =>
     apiFetch<CopyRewriteResult>("/admin/rewrite", {
       method: "POST",

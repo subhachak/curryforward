@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from ..auth import admin_display_name, get_role, require_admin
@@ -321,6 +322,12 @@ def list_recipes(db: Session = Depends(get_db), role: str = Depends(get_role)):
             RecipeAnalytics.recipe_id.in_([r.recipe_id for r in heads])
         ).all()
     }
+    # When each recipe first appeared. The head row's created_at moves on every edit.
+    first_created = dict(
+        db.query(RecipeVersion.recipe_id, func.min(RecipeVersion.created_at))
+        .group_by(RecipeVersion.recipe_id)
+        .all()
+    )
     return [
         {
             "recipe_id": r.recipe_id,
@@ -335,6 +342,7 @@ def list_recipes(db: Session = Depends(get_db), role: str = Depends(get_role)):
             "created_at": r.created_at.isoformat() if r.created_at else None,
             "intro": r.intro,
             "like_count": like_counts.get(r.recipe_id, 0),
+            "first_created_at": first_created[r.recipe_id].isoformat() if first_created.get(r.recipe_id) else None,
             **({"status": r.status or "published"} if role == "admin" else {}),
         }
         for r in heads

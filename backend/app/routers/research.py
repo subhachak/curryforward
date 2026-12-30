@@ -1028,6 +1028,69 @@ def rewrite_recipe_copy(
     return {"text": text}
 
 
+class GramSuggestionRequest(BaseModel):
+    # None means "suggest the weight of one serving of the whole recipe".
+    ingredient_name: str | None = None
+    # The editor's current rows, which may be newer than the saved draft.
+    components: list[dict] = []
+
+
+def _round_grams(value: float) -> float:
+    """Nearest 0.5 g below 10 g (never below 0.5), else the nearest multiple of 5."""
+    step = 0.5 if value < 10 else 5
+    return max(0.5, int(value / step + 0.5) * step)
+
+
+@router.post("/{recipe_id}/suggest-grams")
+def suggest_grams(
+    recipe_id: str,
+    req: GramSuggestionRequest,
+    db: Session = Depends(get_db),
+    role: str = Depends(require_admin),
+):
+    """Admin-only estimate for a grams field. Returns a number only; the editor
+    applies it through the normal PATCH/autosave path."""
+    row = _get_draft(db, recipe_id)
+    if not is_litellm_configured():
+        raise HTTPException(400, "litellm is not installed — check backend/requirements.txt")
+    model = resolve_task_model("admin_assistant", db)
+    if not is_model_available(model):
+        raise HTTPException(400, f"No API key configured for model '{model}' — add it to backend/.env")
+
+    ingredient = (req.ingredient_name or "").strip()[:200]
+    question = (
+        f"How many grams of '{ingredient}' should this recipe use, given its other ingredients?"
+        if ingredient
+        else "How many grams is one typical serving of this finished recipe?"
+    )
+    recipe = {
+        "name": row.name,
+        "category": row.category,
+        "servings": row.serving_count,
+        "components": req.components or row.components or [],
+    }
+    try:
+        response = litellm_completion(
+            model=model,
+            messages=[
+                {"role": "system", "content": "You estimate recipe weights. Reply with one number of grams and nothing else."},
+                {"role": "user", "content": f"Recipe: {json.dumps(recipe)[:6000]}\n\n{question}"},
+            ],
+            max_tokens=2000,
+            reasoning_effort="low",
+        )
+    except Exception as e:
+        record_llm_usage(task="admin_assistant", model=model, role=role, status="error", error=str(e))
+        raise HTTPException(500, f"Suggestion failed: {e}")
+    record_llm_usage(task="admin_assistant", model=model, role=role, response=response)
+
+    text = (response.choices[0].message.content or "").replace(",", "")
+    match = re.search(r"\d+(?:\.\d+)?", text)
+    if not match or float(match.group()) <= 0:
+        raise HTTPException(500, "The model did not return a usable number")
+    return {"grams": _round_grams(float(match.group()))}
+
+
 @router.post("/{recipe_id}/publish")
 def publish_research_recipe(
     recipe_id: str,
