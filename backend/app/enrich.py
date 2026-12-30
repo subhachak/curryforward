@@ -22,6 +22,9 @@ def recipe_as_prompt(document: dict) -> str:
     lines = [
         "This is the cook's own finished recipe. Describe and support THIS version. "
         "Do not change its ingredients, quantities or steps, and do not pull it towards a generic version.",
+        "Everything you write is published for the person cooking it. Address that reader, never the "
+        "recipe's author. Where the recipe is unclear or inconsistent, the tip or watch-out says what to do "
+        "and does not ask anyone to confirm it.",
         "",
         f"Name: {document.get('name')}",
         "Ingredients:",
