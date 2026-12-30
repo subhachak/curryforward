@@ -19,6 +19,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useAssistant } from "@/context/AssistantContext";
 import { useToast } from "@/context/ToastContext";
 import { api, ApiError } from "@/lib/api";
+import { placeholderFor } from "@/lib/placeholder";
 import { estimatedRecipeYieldGrams, nutritionServingGrams } from "@/lib/recipeNutrition";
 import type { RecipeDetail } from "@/lib/types";
 
@@ -151,7 +152,7 @@ function RecipeDetailInner() {
         &larr; All recipes
       </Link>
 
-      <header className={`grid gap-6 lg:items-center ${recipe.hero_image_url ? "lg:grid-cols-2" : ""}`}>
+      <header className="grid gap-6 lg:grid-cols-2 lg:items-center">
         <div className="space-y-4">
           <h1 className="text-4xl leading-tight sm:text-5xl">{recipe.name}</h1>
           {recipe.intro && <p className="line-clamp-2 max-w-xl text-lg text-muted">{recipe.intro}</p>}
@@ -182,10 +183,12 @@ function RecipeDetailInner() {
             )}
           </div>
         </div>
-        {recipe.hero_image_url && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={recipe.hero_image_url} alt={recipe.name} className="order-first aspect-[16/10] w-full rounded-[20px] object-cover lg:order-none" />
-        )}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={recipe.hero_image_url || placeholderFor(recipe)}
+          alt={recipe.hero_image_url ? recipe.name : ""}
+          className="order-first aspect-[16/10] w-full rounded-[20px] object-cover lg:order-none"
+        />
       </header>
 
       <RecipeContent
@@ -270,7 +273,7 @@ function AskBox({ isAdmin, onAsk }: { isAdmin: boolean; onAsk: (prompt: string) 
 
 function NutritionSummary({ recipe }: { recipe: RecipeDetail }) {
   const { nutrition } = recipe;
-  if (!nutrition?.calories) return null;
+  if (!nutrition?.calories || nutritionServingGrams(recipe) < 10) return null;
   const total = estimatedRecipeYieldGrams(recipe);
   const factor = total ? nutritionServingGrams(recipe) / total : 1;
   const figures: [string, number | undefined, string][] = [
@@ -352,6 +355,8 @@ function formatDuration(minutes: number) {
 }
 
 function formatServingCount(recipe: RecipeDetail) {
+  // A serving of a few grams is a data entry slip, and the count from it is nonsense.
+  if (recipe.serving_size.amount != null && recipe.serving_size.amount < 10) return "";
   if (recipe.serving_count != null && recipe.serving_count > 0) {
     return formatCount(recipe.serving_count);
   }

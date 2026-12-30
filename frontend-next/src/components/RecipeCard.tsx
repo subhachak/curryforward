@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Badge } from "@/components/ui/Badge";
 import { useAuth } from "@/context/AuthContext";
 import type { RecipeSummary } from "@/lib/types";
+import { placeholderFor } from "@/lib/placeholder";
 import { publicRecipeHref } from "@/lib/recipeLinks";
 
 export function RecipeCard({ recipe }: { recipe: RecipeSummary }) {
@@ -20,13 +21,8 @@ export function RecipeCard({ recipe }: { recipe: RecipeSummary }) {
       className="group block overflow-hidden rounded-[18px] border border-border bg-surface text-foreground hover:border-brand"
     >
       <div className="flex aspect-[4/3] items-center justify-center overflow-hidden bg-brand-soft">
-        {recipe.hero_image_url ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={recipe.hero_image_url} alt="" className="h-full w-full object-cover transition duration-200 group-hover:scale-[1.025]" />
-        ) : (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src="/brand/cf/logos/symbol-light.svg" alt="" className="theme-asset h-20 w-auto" />
-        )}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={recipe.hero_image_url || placeholderFor(recipe)} alt="" className="h-full w-full object-cover transition duration-200 group-hover:scale-[1.025]" />
       </div>
       <div className="space-y-1 p-4">
         <h3 className="text-xl leading-snug">{recipe.name}</h3>

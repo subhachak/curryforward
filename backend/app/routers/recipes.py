@@ -304,6 +304,9 @@ class GenerateRequest(BaseModel):
 
 
 def _summary_servings(recipe: RecipeVersion) -> int | None:
+    # A serving of a few grams is a data entry slip, and the count from it is nonsense.
+    if recipe.serving_size_amount is not None and recipe.serving_size_amount < 10:
+        return None
     if recipe.serving_count:
         return max(1, round(recipe.serving_count))
     amount, size = recipe.base_servings_amount, recipe.serving_size_amount

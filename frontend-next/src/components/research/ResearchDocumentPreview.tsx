@@ -12,6 +12,7 @@ import { RecipeContent } from "@/components/RecipeContent";
 import { CopyAssistField } from "@/components/research/CopyAssistField";
 import { useRecipes } from "@/context/RecipesContext";
 import { useToast } from "@/context/ToastContext";
+import { placeholderFor } from "@/lib/placeholder";
 import { api, ApiError } from "@/lib/api";
 import { smartUnitChoices } from "@/lib/ingredientUnits";
 import { estimatedYieldGramsFromComponents } from "@/lib/recipeNutrition";
@@ -512,18 +513,8 @@ export function ResearchDocumentPreview({
             </div>
           </div>
           <div className="relative flex min-h-72 items-center justify-center overflow-hidden rounded-md border border-[#FFD2AE] bg-[#FFF8F1]">
-            {recipe.hero_image_url ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={recipe.hero_image_url} alt="" className="food-image h-full min-h-72 w-full object-cover" />
-            ) : (
-              <>
-                <div className="absolute left-6 top-8 h-20 w-20 rounded-full border-8 border-[#FFB000]" aria-hidden />
-                <div className="absolute bottom-8 right-8 h-16 w-16 rounded-full border-8 border-[#2E9B57]" aria-hidden />
-                <div className="absolute right-14 top-12 h-12 w-12 rounded-full bg-[#FFE0DA]" aria-hidden />
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src="/brand/cf/logos/symbol-light.svg" alt="" className="theme-asset relative z-10 h-36 w-auto" />
-              </>
-            )}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={recipe.hero_image_url || placeholderFor(recipe)} alt="" className="h-full min-h-72 w-full object-cover" />
           </div>
         </section>
 

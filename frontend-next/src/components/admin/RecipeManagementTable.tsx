@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/icons";
 import { useToast } from "@/context/ToastContext";
 import { api, ApiError } from "@/lib/api";
+import { placeholderFor } from "@/lib/placeholder";
 import { adminRecipeHref, publicRecipeHref } from "@/lib/recipeLinks";
 import type { AdminRecipeSummary } from "@/lib/types";
 
@@ -274,12 +275,8 @@ export function RecipeManagementTable({ recipes, onChanged }: RecipeManagementTa
                     className="h-5 w-5 shrink-0 accent-brand"
                     aria-label={`Select ${r.name}`}
                   />
-                  {r.hero_image_url ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={r.hero_image_url} alt="" className="h-14 w-14 shrink-0 rounded-xl object-cover" />
-                  ) : (
-                    <div className="h-14 w-14 shrink-0 rounded-xl bg-brand-soft" aria-hidden />
-                  )}
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={r.hero_image_url || placeholderFor(r)} alt="" className="h-14 w-14 shrink-0 rounded-xl object-cover" />
                   <div className="min-w-0 flex-1 basis-40">
                     <button type="button" onClick={() => editRecipe(r)} className="text-left font-semibold hover:underline">
                       {r.name}
