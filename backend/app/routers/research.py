@@ -22,6 +22,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
+from ..enrich import estimate_weights, keep_written_recipe, recipe_as_prompt, reword_steps
 from ..auth import require_admin
 from ..crew_research import extract_dish_name, propose_search_batch, refine_section, run_auto_research_crew
 from ..db import SessionLocal, get_db
@@ -590,6 +591,8 @@ def _run_auto_research_job(
         if not row:
             return
         try:
+            if row.source == "imported" and not starting_prompt:
+                starting_prompt = recipe_as_prompt(row.to_research_dict())
             if not approved_queries:
                 _append_activity_on_row(row, "Planning focused web searches.")
                 db.commit()
@@ -634,6 +637,16 @@ def _run_auto_research_job(
                 model=model,
                 on_task_done=lambda section: _mark_task_done(recipe_id, job_id, section),
             )
+            if row.source == "imported":
+                _append_activity_on_row(row, "Keeping your ingredients; rewording steps and estimating missing weights.")
+                db.commit()
+                document = row.to_research_dict()
+                grams, servings, _response = estimate_weights(document, model)
+                patch = keep_written_recipe(patch, document, grams, servings)
+                steps, kept, _response = reword_steps(document, model)
+                patch["steps"] = steps
+                if kept:
+                    _append_activity_on_row(row, f"Left {kept} step(s) exactly as written.")
             # Re-fetch — a lot of wall-clock time (the crew's real work) has
             # passed since `row` was loaded above. db.refresh() re-syncs this
             # row's attributes by primary key — it does NOT re-apply the
