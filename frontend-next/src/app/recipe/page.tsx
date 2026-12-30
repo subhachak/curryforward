@@ -1,5 +1,6 @@
 "use client";
 
+import { CookingModeToggle } from "@/components/CookingModeToggle";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
@@ -164,6 +165,7 @@ function RecipeDetailInner() {
             ))}
             {isAdmin && recipe.status === "draft" && <Badge tone="warning">Draft - not published</Badge>}
           </div>
+          <CookingModeToggle key={recipe.recipe_id} />
           <div className="flex flex-wrap items-center gap-2 pt-1">
             <Button onClick={() => setCooking(true)} disabled={recipe.steps.length === 0}>Start cooking</Button>
             <LikeButton key={recipe.recipe_id} recipeId={recipe.recipe_id} likeCount={recipe.like_count} />

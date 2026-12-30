@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/Button";
 import { SparklesIcon } from "@/components/ui/icons";
 import { useAssistant } from "@/context/AssistantContext";
+import { useWakeLock } from "@/lib/useWakeLock";
 import type { Ingredient, RecipeDetail } from "@/lib/types";
 
 /** One large step at a time, with the screen kept awake where the browser allows it. */
@@ -25,27 +26,13 @@ export function CookMode({
   const last = index === recipe.steps.length - 1;
   const component = recipe.components.find((c) => c.component_name === step?.component_ref);
 
+  useWakeLock(true);
+
   useEffect(() => {
-    let lock: { release: () => Promise<void> } | null = null;
-    let closed = false;
-    const acquire = async () => {
-      if (document.visibilityState !== "visible" || !("wakeLock" in navigator)) return;
-      try {
-        lock = await navigator.wakeLock.request("screen");
-        if (closed) void lock.release();
-      } catch {
-        // Battery saver can refuse; cooking still works.
-      }
-    };
-    void acquire();
-    document.addEventListener("visibilitychange", acquire);
     const overflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
-      closed = true;
-      document.removeEventListener("visibilitychange", acquire);
       document.body.style.overflow = overflow;
-      void lock?.release().catch(() => undefined);
     };
   }, []);
 
