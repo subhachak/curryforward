@@ -38,12 +38,6 @@ function RecipesMenu() {
           >
             All recipes
           </Link>
-          <Link href="/#bengali-sweets" className="block px-3 py-3 text-sm text-foreground hover:bg-surface-muted">
-            Bengali Sweets
-          </Link>
-          <Link href="/#hard-to-find" className="block px-3 py-3 text-sm text-foreground hover:bg-surface-muted">
-            Classics
-          </Link>
           <div className="my-1 border-t border-border" />
           {categories.map((c) => (
             <Link
@@ -97,20 +91,6 @@ function MobileMenu() {
             onClick={() => setOpen(false)}
           >
             All recipes
-          </Link>
-          <Link
-            href="/#bengali-sweets"
-            className="block rounded-md py-2 pl-5 pr-2 text-sm text-foreground hover:bg-surface-muted"
-            onClick={() => setOpen(false)}
-          >
-            Bengali Sweets
-          </Link>
-          <Link
-            href="/#hard-to-find"
-            className="block rounded-md py-2 pl-5 pr-2 text-sm text-foreground hover:bg-surface-muted"
-            onClick={() => setOpen(false)}
-          >
-            Classics
           </Link>
           {isAdmin && (
             <Link

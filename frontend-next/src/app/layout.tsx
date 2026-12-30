@@ -80,8 +80,7 @@ export default function RootLayout({
                     </div>
                     <div className="flex flex-wrap items-center gap-x-5 gap-y-3 text-sm text-muted">
                       <Link href="/recipes?published=1" className="inline-flex min-h-11 items-center hover:text-brand">Recipes</Link>
-                      <Link href="/#bengali-sweets" className="inline-flex min-h-11 items-center hover:text-brand">Bengali Kitchen</Link>
-                      <Link href="/recipes?published=1&q=Collections" className="inline-flex min-h-11 items-center hover:text-brand">Collections</Link>
+                      <Link href="/recipes?published=1&q=Bengali" className="inline-flex min-h-11 items-center hover:text-brand">Bengali recipes</Link>
                       <span><AuthFooterControl /></span>
                     </div>
                   </div>

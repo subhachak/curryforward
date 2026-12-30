@@ -3,6 +3,7 @@
 import { Suspense, useMemo } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { RecipeCard } from "@/components/RecipeCard";
+import { RecipeSearch } from "@/components/RecipeSearch";
 import { PageSpinner } from "@/components/ui/Spinner";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -71,7 +72,8 @@ function RecipesInner() {
       if (tag && !r.cuisine_tags.includes(tag)) return false;
       if (query) {
         const haystack = [r.name, r.category ?? "", ...r.cuisine_tags].join(" ").toLowerCase();
-        if (!haystack.includes(query)) return false;
+        // Every word must appear, in any order.
+        if (!query.split(/\s+/).every((word) => haystack.includes(word))) return false;
       }
       return true;
     });
@@ -83,6 +85,8 @@ function RecipesInner() {
         <h1 className="text-2xl font-bold">All recipes</h1>
         <p className="text-sm text-muted">Browse by category, cuisine, or search by name.</p>
       </div>
+
+      <RecipeSearch key={query} initialQuery={query} className="max-w-xl" />
 
       {(categories.length > 0 || tags.length > 0) && (
         <div className="space-y-2">

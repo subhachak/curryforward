@@ -656,7 +656,10 @@ export function AssistantSearchBar() {
 
   return (
     <>
-      <form onSubmit={handleHeaderSubmit} className="ml-auto min-w-0 flex-1 max-w-sm">
+      <form onSubmit={handleHeaderSubmit} className={`ml-auto min-w-0 flex-1 max-w-sm ${
+        // The home page has its own search box; two would be confusing.
+        normalizedPathname === "/" ? "invisible" : ""
+      }`}>
         <div className="relative">
           <SparklesIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
           <input

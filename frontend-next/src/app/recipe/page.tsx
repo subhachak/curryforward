@@ -28,6 +28,7 @@ function RecipeDetailInner() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const pathSlug = pathname && pathname !== "/recipe" && pathname !== "/recipe/" ? pathname.replace(/^\/+|\/+$/g, "") : null;
+  const askOnLoad = searchParams.get("ask") === "1";
   const recipeLookup = searchParams.get("slug") || searchParams.get("id") || pathSlug;
 
   const [recipe, setRecipe] = useState<RecipeDetail | null>(null);
@@ -75,6 +76,8 @@ function RecipeDetailInner() {
         onPersisted: load,
         onPreview: (updated) => setRecipe((prev) => (prev ? { ...prev, ...updated } : updated)),
       });
+      // Arrived from the home page's "Ask AI" box.
+      if (askOnLoad) setOpen(true);
     }
     return () => setTarget(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
